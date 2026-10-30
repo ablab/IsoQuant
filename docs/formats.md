@@ -159,6 +159,18 @@ In single-cell/spatial modes IsoQuant always writes UMI-deduplication statistics
 
 When `--barcode2barcode` is set, spot ID is used instead out barcode (output files and UMI deduplication).
 
+### UMI deduplication groups
+
+Produced in single-cell/spatial modes with `--large_output umi_groups`:
+`SAMPLE_ID.UMI_filtered.ED{N}.umi_groups.tsv[.gz]` lists the reads of every molecule that survived
+UMI deduplication, e.g. to build a per-molecule consensus from all of its reads.
+Tab-separated values, one line per molecule, the columns are:
+
+* `read_id` - the representative read of the molecule, the same read that is reported in `read_info`;
+* `chr` - chromosome id;
+* `group_size` - number of distinct reads in the deduplication group;
+* `read_ids` - comma-separated ids of all reads in the group, the representative read first.
+
 ### Tagged and deduplicated BAM
 
 Two optional BAM outputs for single-cell and spatial modes, enabled with
