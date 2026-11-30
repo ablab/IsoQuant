@@ -417,6 +417,9 @@ class SupplementaryMatchConstants:
     extra_left_region = (extra_left_mod_position, extra_left_mod_position)
     extra_right_region = (extra_right_mod_position, extra_right_mod_position)
     absent_position = (1 << 31) - 1
+    # read region of terminal_exon_misalignment events made by polyA verification: the read has no counterpart of
+    # the isoform's terminal intron(s), isoform_region holds the index of the missed isoform intron
+    missed_terminal_region = (absent_position, absent_position)
 
 
 class MatchEvent:
@@ -1094,6 +1097,7 @@ def match_subtype_to_str_with_additional_info(event, strand, read_introns, isofo
         additional_info = ":" + str(event.event_info)
     else:
         if event.read_region != SupplementaryMatchConstants.undefined_region and \
+                SupplementaryMatchConstants.absent_position not in event.read_region and \
                 event.read_region[0] >= 0 and event.read_region[1] >= 0:
             introns = read_introns[event.read_region[0]:event.read_region[1]+1]
             additional_info = ":" + regions_to_str(introns)

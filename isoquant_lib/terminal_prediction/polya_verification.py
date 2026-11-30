@@ -9,7 +9,7 @@ import logging
 import math
 
 from isoquant_lib.common import interval_len, intervals_total_length
-from isoquant_lib.assignment.isoform_assignment import MatchEvent, MatchEventSubtype
+from isoquant_lib.assignment.isoform_assignment import MatchEvent, MatchEventSubtype, SupplementaryMatchConstants
 
 logger = logging.getLogger('IsoQuant')
 
@@ -335,7 +335,8 @@ class PolyAVerifier:
                  abs(isoform_terminal_exon_length - dist_to_polya) <= self.params.delta):
             for i in range(terminal_exon_count):
                 isoform_region = (len(isoform_exons) - 2 - i, len(isoform_exons) - 2 - i)
-                matching_events.append(MatchEvent(MatchEventSubtype.terminal_exon_misalignment_right, isoform_region))
+                matching_events.append(MatchEvent(MatchEventSubtype.terminal_exon_misalignment_right, isoform_region,
+                                                  SupplementaryMatchConstants.missed_terminal_region))
             corrected_read_end = isoform_exons[-1][1]
             logger.debug("+ Looks like missed terminal exons, shifting polyA: %d" % corrected_read_end)
             return matching_events, corrected_read_end, corrected_read_end
@@ -364,7 +365,8 @@ class PolyAVerifier:
                 (isoform_terminal_exon_length <= self.params.max_missed_exon_len and
                  abs(isoform_terminal_exon_length - dist_to_polyt) <= self.params.delta):
             for i in range(terminal_exon_count):
-                matching_events.append(MatchEvent(MatchEventSubtype.terminal_exon_misalignment_left, (i, i)))
+                matching_events.append(MatchEvent(MatchEventSubtype.terminal_exon_misalignment_left, (i, i),
+                                                  SupplementaryMatchConstants.missed_terminal_region))
             corrected_read_start = isoform_exons[0][0]
             logger.debug("+ Looks like missed terminal exons, shifting polyT: %d" % corrected_read_start)
             return matching_events, corrected_read_start, corrected_read_start
