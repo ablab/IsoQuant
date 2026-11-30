@@ -1,16 +1,20 @@
 # IsoQuant changelog
 
-## IsoQuant 4.2.0, in development
+## IsoQuant 4.2.0, 1 December 2026
 
-- Read splitting for Visium HD: concatenated ONT reads are now split into individual molecules by default (`--split_molecules auto`), which doubles barcode calling recall on concatenated reads (use `--split_molecules false` with `--bam` input);
-- Spot-level barcode calling for Visium HD: `--barcode2barcode` now reports spot IDs and resolves barcodes ambiguous within a single spot, improving recall by ~3%; `barcode_barcode` grouping is removed, use `--barcode2spot` instead;
-- New `--barcode2cellid` option to compute RNA velocity counts per cell in spatial data (e.g. for segmented cells); velocity is now computed by default only in 10x modes with less than 100K cells or when `--barcode2cellid` is set;
-- Fixed annotated isoforms missing from discovered transcripts when their intron chains are identical or nearly identical (e.g. NAGNAG acceptors);
-- Annotated isoforms are now recovered from read assignments with all `--model_construction_strategy` presets;
-- Improved `--fl_data` mode: read ends are used as poly-A sites and TSSs, which restores many expressed genes and isoforms for poly-A trimmed FLNC reads;
-- Poly-A sites set via `--polya_trimmed` or `--fl_data` are now used in read assignment to distinguish isoforms with different 3' ends ([#429](https://github.com/ablab/IsoQuant/issues/429));
-- UMI deduplication now also keeps reads inconsistent with several isoforms of a single gene, which are used for gene-level counts;
-- Bug fixes and improvements.
+- Improved `--fl_data` mode:  reads are now fully treated as full-length;
+- Read splitting for Visium HD: concatenated ONT reads are now split into individual molecules by default (`--split_molecules auto`);
+- Spot-level barcode calling for Visium HD: `--barcode2barcode` now reports spot IDs and resolves barcodes ambiguous within a single spot;
+- Improved RNA velocity output generation:
+  - New `--barcode2cellid` option to compute RNA velocity counts per cell in spatial data (e.g. for segmented cells);
+  - Velocity is now computed by default only in 10x single-cell mode or when `--barcode2cellid` is set;
+  - New `velocity` analysis to explicitly turn it on;
+- Fixed missing highly supported known isoforms;
+- Externally provided Poly-A sites are now used in read assignment;
+- UMI deduplication now also keeps reads inconsistent ambiguous reads;
+- Fixed cDNA spliting when reads are provided via `--unmapped_bam`;
+- Fixed wrong exon attributes in the output GTFs;
+- Other bug fixes and improvements.
 
 ## IsoQuant 4.1.0, 20 October 2026
 
