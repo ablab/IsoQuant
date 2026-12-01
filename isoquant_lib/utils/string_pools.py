@@ -36,7 +36,6 @@ import glob
 import gzip
 import re
 import logging
-from typing import List, Dict, Optional
 
 from isoquant_lib.utils.file_utils import strip_compression_suffix
 from isoquant_lib.utils.file_naming import convert_chr_id_to_file_name_str
@@ -70,8 +69,8 @@ class StringPool:
 
     def __init__(self):
         """Initialize empty string pool."""
-        self.str_to_int: Dict[str, int] = {}
-        self.int_to_str: List[str] = []
+        self.str_to_int: dict[str, int] = {}
+        self.int_to_str: list[str] = []
         self.next_id: int = 0
 
     def add(self, string: str) -> int:
@@ -152,14 +151,14 @@ class StringPoolManager:
         self.umi_pool = StringPool()
 
         # Read group pools by type
-        self.read_group_tsv_pools: Dict[str, StringPool] = {}  # pool_key -> pool (static, from TSV files)
-        self.read_group_dynamic_pools: Dict[int, StringPool] = {}  # spec_index -> pool (dynamic, for tag/read_id)
+        self.read_group_tsv_pools: dict[str, StringPool] = {}  # pool_key -> pool (static, from TSV files)
+        self.read_group_dynamic_pools: dict[int, StringPool] = {}  # spec_index -> pool (dynamic, for tag/read_id)
         self.file_name_pool = StringPool()  # For file_name grouping (static)
-        self.barcode_spot_pools: Dict[int, StringPool] = {}  # For barcode_spot grouping (multi-column support)
-        self.barcode_cell_pool: Optional[StringPool] = None  # For barcode_cell grouping (--barcode2cellid)
+        self.barcode_spot_pools: dict[int, StringPool] = {}  # For barcode_spot grouping (multi-column support)
+        self.barcode_cell_pool: StringPool | None = None  # For barcode_cell grouping (--barcode2cellid)
 
         # Mapping from group spec index to pool type ('file_name', 'barcode_spot', 'tsv:N', 'dynamic')
-        self.group_spec_pool_types: Dict[int, str] = {}
+        self.group_spec_pool_types: dict[int, str] = {}
 
         # Grouping specs already warned about in resolve_read_group (warn once each)
         self._warned_unresolved_specs: set = set()
@@ -248,7 +247,7 @@ class StringPoolManager:
             sample: Sample object with file_list and readable_names_dict attributes
         """
         # Collect all file names first, deduplicated but in input order
-        file_names: Dict[str, None] = {}
+        file_names: dict[str, None] = {}
 
         # If readable_names_dict is available (e.g., when -l labels are used),
         # use its values - matching FileNameGrouper behavior
@@ -458,7 +457,7 @@ class StringPoolManager:
         else:  # 'dynamic' or unknown
             return self._get_or_create_dynamic_pool(spec_index)
 
-    def get_group_column_order(self, spec_index: int) -> Optional[List[str]]:
+    def get_group_column_order(self, spec_index: int) -> list[str] | None:
         """
         Column order for grouped count matrices of a grouping spec.
 
@@ -476,7 +475,7 @@ class StringPoolManager:
             self.read_group_dynamic_pools[spec_index] = StringPool()
         return self.read_group_dynamic_pools[spec_index]
 
-    def read_group_to_ids(self, group_strings: List[str]) -> List[int]:
+    def read_group_to_ids(self, group_strings: list[str]) -> list[int]:
         """
         Convert list of group strings to list of integer IDs.
 
@@ -537,7 +536,7 @@ class StringPoolManager:
                        "using ID as string; further such IDs for this spec are not reported",
                        group_id, spec_index, pool_type, pool_size)
 
-    def read_group_from_ids(self, group_ids: List[int]) -> List[str]:
+    def read_group_from_ids(self, group_ids: list[int]) -> list[str]:
         """
         Convert list of integer IDs to list of group strings.
 
