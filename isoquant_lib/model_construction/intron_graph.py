@@ -9,7 +9,6 @@ import bisect
 import logging
 import queue
 from collections import defaultdict
-from typing import Dict, List, Optional, Tuple
 
 from isoquant_lib.common import find_closest, overlaps
 
@@ -148,8 +147,8 @@ class IntronCollector:
 
 class IntronGraph:
     def __init__(self, params, gene_info, read_assignments,
-                 polya_predictions: Optional[List[Tuple[str, int]]] = None,
-                 tss_predictions: Optional[List[Tuple[str, int]]] = None):
+                 polya_predictions: list[tuple[str, int]] | None = None,
+                 tss_predictions: list[tuple[str, int]] | None = None):
         self.params = params
         self.gene_info = gene_info
         self.read_assignments = read_assignments
@@ -168,7 +167,7 @@ class IntronGraph:
         # Every predicted TSS in the block, whichever transcript it was predicted for: a read 5' end
         # at one of them is a transcription start (or a reproducible alignment start, e.g. a first exon
         # behind a long intron left unaligned) rather than a random truncation point.
-        self.predicted_tss_positions: List[int] = \
+        self.predicted_tss_positions: list[int] = \
             sorted({int(position) for _, position in tss_predictions}) if tss_predictions else []
 
         self.incoming_edges = defaultdict(set)
@@ -452,7 +451,7 @@ class IntronGraph:
         self._attach_side(introns, polya_ends, read_ends, read_end=True)
         self._attach_side(introns, polyt_starts, read_starts, read_end=False)
 
-    def _gene_terminal_introns(self, read_end: bool) -> Dict:
+    def _gene_terminal_introns(self, read_end: bool) -> dict:
         """gene_id -> the graph introns that are terminal, on this genomic side,
         for at least one of the gene's annotated isoforms."""
         gene_terminals = defaultdict(set)
@@ -467,9 +466,9 @@ class IntronGraph:
             gene_terminals[gene_id].add(self.intron_collector.substitute(terminal_intron))
         return gene_terminals
 
-    def _admissible_predictions(self, introns: List,
-                                predictions: Optional[List[Tuple[str, int]]],
-                                read_end: bool) -> Dict:
+    def _admissible_predictions(self, introns: list,
+                                predictions: list[tuple[str, int]] | None,
+                                read_end: bool) -> dict:
         """Map each graph intron to the predicted terminal positions it may use.
 
         A prediction was computed for one reference transcript, but a gene block
@@ -514,7 +513,7 @@ class IntronGraph:
                 admissible[graph_intron].add(int(position))
         return defaultdict(list, {k: sorted(v) for k, v in admissible.items()})
 
-    def _attach_side(self, introns: List, polya_confirmed_positions: dict,
+    def _attach_side(self, introns: list, polya_confirmed_positions: dict,
                      read_terminal_positions: dict, read_end: bool) -> None:
         # Clustering stays the vertex SOURCE (recall identical to the ad-hoc
         # method); the predicted polyA / TSS sites (reused from the per-gene
@@ -617,8 +616,8 @@ class IntronGraph:
             for pos in terminal_positions[intron].keys():
                 edges[intron].add((read_vertex, pos))
 
-    def _refine_positions(self, clustered: Dict[int, int],
-                          predicted_positions: Optional[List[int]]) -> Dict[int, int]:
+    def _refine_positions(self, clustered: dict[int, int],
+                          predicted_positions: list[int] | None) -> dict[int, int]:
         # Snap each clustered terminal position to the nearest predicted polyA /
         # TSS site within apa_delta. Keeps every clustering vertex (recall-safe),
         # only nudging coordinates toward the predicted site.
@@ -755,7 +754,7 @@ class IntronGraph:
         return any(abs(self.predicted_tss_positions[j] - position) <= self.params.apa_delta
                    for j in (i - 1, i) if 0 <= j < len(self.predicted_tss_positions))
 
-    def is_trusted_five_prime(self, intron: Tuple[int, int], position: int, is_genomic_forward: bool) -> bool:
+    def is_trusted_five_prime(self, intron: tuple[int, int], position: int, is_genomic_forward: bool) -> bool:
         # a 5' end at a predicted TSS is a transcription start; with --fl_data so is any other 5' end,
         # except near the acceptor of an annotated or well-supported intron entering this exon, where reads
         # whose short first exon was soft-clipped by the aligner start;
@@ -771,7 +770,7 @@ class IntronGraph:
                 return False
         return True
 
-    def supported_neighbours(self, intron: Tuple[int, int], is_genomic_forward: bool) -> List[Tuple[int, int]]:
+    def supported_neighbours(self, intron: tuple[int, int], is_genomic_forward: bool) -> list[tuple[int, int]]:
         # annotated or well-supported introns entering (is_genomic_forward) or leaving the exon next to intron;
         # rare novel introns are alignment noise and do not bound the exon
         collector = self.intron_collector
@@ -780,8 +779,8 @@ class IntronGraph:
         neighbours = self.get_incoming(intron) if is_genomic_forward else self.get_outgoing(intron)
         return [v for v in neighbours if v in collector.known_introns or collector.clustered_introns[v] >= min_coverage]
 
-    def five_prime_vertex_limit(self, intron: Tuple[int, int], position: int,
-                                is_genomic_forward: bool) -> Optional[int]:
+    def five_prime_vertex_limit(self, intron: tuple[int, int], position: int,
+                                is_genomic_forward: bool) -> int | None:
         # a trusted 5' end inside the exon that a supported intron enters (leaves) takes only a vertex inside
         # that exon: the outermost vertex position it may take, with the bound of is_start_internal
         # (is_end_internal); None when no supported intron makes the end internal
