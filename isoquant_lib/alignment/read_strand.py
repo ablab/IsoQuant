@@ -14,7 +14,6 @@ built, as for a tail found in the read sequence. Reads left undecided get the si
 
 from bisect import bisect_left, bisect_right
 from enum import Enum, unique
-from typing import Dict, List, Optional, Set, Tuple
 
 from isoquant_lib.common import get_intron_strand, junctions_from_blocks
 from isoquant_lib.terminal_prediction.external_polya import has_polya_on_strand, hint_from_strandedness
@@ -39,12 +38,12 @@ class ReadStrandPredictor:
     4. --stranded forward/reverse: the mapped strand or the opposite one (library strandness is rarely complete,
        so it is used only when the read itself says nothing)."""
 
-    def __init__(self, gene_info, chr_record, stranded: Optional[str] = None):
+    def __init__(self, gene_info, chr_record, stranded: str | None = None):
         self.chr_record = chr_record
         # per region: reads share their introns, and chr_record is usually read from disk (pyfaidx)
-        self.splice_site_strands: Dict[Tuple[int, int], str] = {}
-        self.library_hint: Optional[str] = hint_from_strandedness(stranded)
-        self.intron_strands: Dict[Tuple[int, int], Set[str]] = {}
+        self.splice_site_strands: dict[tuple[int, int], str] = {}
+        self.library_hint: str | None = hint_from_strandedness(stranded)
+        self.intron_strands: dict[tuple[int, int], set[str]] = {}
         for isoform_id, introns in gene_info.all_isoforms_introns.items():
             strand = gene_info.isoform_strands[isoform_id]
             if strand not in ("+", "-"):
@@ -56,12 +55,12 @@ class ReadStrandPredictor:
         transcripts = sorted((exons[0][0], exons[-1][1], gene_info.isoform_strands[isoform_id])
                              for isoform_id, exons in gene_info.all_isoforms_exons.items()
                              if exons and gene_info.isoform_strands[isoform_id] in ("+", "-"))
-        self.transcript_starts: List[int] = [t[0] for t in transcripts]
-        self.transcripts: List[Tuple[int, int, str]] = transcripts
+        self.transcript_starts: list[int] = [t[0] for t in transcripts]
+        self.transcripts: list[tuple[int, int, str]] = transcripts
         self.max_transcript_len: int = max((t[1] - t[0] for t in transcripts), default=0)
 
-    def predict(self, read_exons: List[Tuple[int, int]], polya_info: PolyAInfo,
-                mapped_strand: str) -> Tuple[Optional[str], StrandSource]:
+    def predict(self, read_exons: list[tuple[int, int]], polya_info: PolyAInfo,
+                mapped_strand: str) -> tuple[str | None, StrandSource]:
         has_polya = has_polya_on_strand(polya_info, "+")
         has_polyt = has_polya_on_strand(polya_info, "-")
         if has_polya != has_polyt:
@@ -83,7 +82,7 @@ class ReadStrandPredictor:
             return ("-" if mapped_strand == "+" else "+"), StrandSource.stranded_library
         return None, StrandSource.undecided
 
-    def splice_strand(self, introns: List[Tuple[int, int]]) -> Optional[str]:
+    def splice_strand(self, introns: list[tuple[int, int]]) -> str | None:
         # exact match only: a shifted annotated intron is checked by its splice sites
         strands = set()
         for intron in introns:
@@ -101,7 +100,7 @@ class ReadStrandPredictor:
                 return None
         return next(iter(strands)) if strands else None
 
-    def overlap_strand(self, start: int, end: int) -> Optional[str]:
+    def overlap_strand(self, start: int, end: int) -> str | None:
         strands = set()
         first = bisect_left(self.transcript_starts, start - self.max_transcript_len)
         last = bisect_right(self.transcript_starts, end)
