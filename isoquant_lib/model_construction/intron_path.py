@@ -10,7 +10,7 @@
 # reads by path. Moved verbatim out of graph_based_model_construction.
 
 from collections import defaultdict
-from typing import Iterable, Optional, Tuple
+from typing import Iterable
 
 from isoquant_lib.model_construction.intron_graph import TerminalVertex
 
@@ -90,7 +90,7 @@ class IntronPathProcessor:
             path.append(self.intron_graph.intron_collector.substitute(intron))
         return path
 
-    def nearest_vertex(self, vertices: Iterable[Tuple[int, int]], position: int) -> Optional[Tuple[int, int]]:
+    def nearest_vertex(self, vertices: Iterable[tuple[int, int]], position: int) -> tuple[int, int] | None:
         # the terminal vertex closest to position, if within apa_delta
         nearest = min(vertices, key=lambda v: (abs(v[1] - position), v[1]), default=None)
         if nearest is None or abs(nearest[1] - position) > self.params.apa_delta:
