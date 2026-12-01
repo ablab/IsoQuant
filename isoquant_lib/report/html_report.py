@@ -18,14 +18,14 @@ import io
 import logging
 import math
 from types import ModuleType
-from typing import Any, List, Optional, Tuple
+from typing import Any
 
 from isoquant_lib.report.run_summary import ASSIGNMENT_BUCKETS, RunSummary
 
 logger = logging.getLogger('IsoQuant')
 
 
-def _pyplot() -> Optional[ModuleType]:
+def _pyplot() -> ModuleType | None:
     """Import pyplot for the report figures, or return None when it is unusable.
 
     Figures are optional: an environment with a broken or missing matplotlib still
@@ -85,7 +85,7 @@ def _format_number(value: Any) -> str:
     return html.escape(str(value))
 
 
-def _format_percent(rate: Optional[float]) -> str:
+def _format_percent(rate: float | None) -> str:
     if rate is None:
         return "&mdash;"
     return "{:.1f}%".format(rate * 100.0)
@@ -96,7 +96,7 @@ def _tile(label: str, value: str) -> str:
             '<div class="label">%s</div></div>' % (value, html.escape(label)))
 
 
-def _table(rows: List[Tuple[str, str]], headers: Tuple[str, str] = ("", "Reads")) -> str:
+def _table(rows: list[tuple[str, str]], headers: tuple[str, str] = ("", "Reads")) -> str:
     if not rows:
         return ""
     body = "".join('<tr><td>%s</td><td class="num">%s</td></tr>' % (html.escape(str(name)), value)
@@ -106,7 +106,7 @@ def _table(rows: List[Tuple[str, str]], headers: Tuple[str, str] = ("", "Reads")
             % (html.escape(headers[0]), html.escape(headers[1]), body))
 
 
-def _bar_chart_svg(title: str, labels: List[str], values: List[float]) -> str:
+def _bar_chart_svg(title: str, labels: list[str], values: list[float]) -> str:
     """Horizontal bar chart as an inline SVG, or "" when matplotlib is unusable."""
     if not labels:
         return ""
@@ -162,7 +162,7 @@ def _mapping_rate_label(summary: RunSummary) -> str:
 
 
 def _kpi_tiles(summary: RunSummary) -> str:
-    tiles: List[str] = []
+    tiles: list[str] = []
     if summary.total_reads is not None:
         tiles.append(_tile(_input_reads_label(summary), _format_number(summary.total_reads)))
         tiles.append(_tile(_mapping_rate_label(summary), _format_percent(summary.mapping_rate)))
@@ -189,7 +189,7 @@ def _kpi_tiles(summary: RunSummary) -> str:
     return '<div class="tiles">%s</div>' % "".join(tiles)
 
 
-def _safe_rate(numerator: Optional[float], denominator: Optional[float]) -> Optional[float]:
+def _safe_rate(numerator: float | None, denominator: float | None) -> float | None:
     if not denominator or numerator is None:
         return None
     return numerator / denominator
@@ -240,7 +240,7 @@ def _assignment_section(summary: RunSummary) -> str:
 def _quantification_section(summary: RunSummary) -> str:
     if not summary.quantification:
         return ""
-    rows: List[Tuple[str, str]] = []
+    rows: list[tuple[str, str]] = []
     for feature, stats in summary.quantification.items():
         name = feature.capitalize()
         counted = stats.get("counted")
@@ -297,7 +297,7 @@ def _umi_section(summary: RunSummary) -> str:
 RANK_PLOT_POINTS = 400
 
 
-def _rank_plot_points(ranked_reads: List[float]) -> Tuple[List[int], List[float]]:
+def _rank_plot_points(ranked_reads: list[float]) -> tuple[list[int], list[float]]:
     """Ranks and depths to draw: the whole curve, or a log-spaced sample of it."""
     total = len(ranked_reads)
     if total <= RANK_PLOT_POINTS:
@@ -312,7 +312,7 @@ def _rank_plot_points(ranked_reads: List[float]) -> Tuple[List[int], List[float]
     return [index + 1 for index in indices], [ranked_reads[index] for index in indices]
 
 
-def _rank_plot_svg(title: str, ranked_reads: Optional[List[float]]) -> str:
+def _rank_plot_svg(title: str, ranked_reads: list[float] | None) -> str:
     """Barcode rank curve (depth vs rank, log-log), as an inline SVG."""
     if not ranked_reads:
         return ""
@@ -346,13 +346,13 @@ def _rank_plot_svg(title: str, ranked_reads: Optional[List[float]]) -> str:
 def _groups_section(summary: RunSummary) -> str:
     if not summary.groups:
         return ""
-    blocks: List[str] = []
+    blocks: list[str] = []
     for strategy in summary.groups:
         rollup = summary.group_rollup(strategy)
         gene_stats = (summary.groups.get(strategy) or {}).get("gene") or {}
         figure = _rank_plot_svg("Reads per group, ranked (%s)" % strategy,
                                 gene_stats.get("ranked_reads"))
-        rows: List[Tuple[str, str]] = []
+        rows: list[tuple[str, str]] = []
         for feature, stats in rollup.items():
             name = feature.capitalize()
             rows.append(("%s: groups with counts" % name, _format_number(stats.get("groups"))))
