@@ -21,14 +21,13 @@ import json
 import argparse
 from traceback import print_exc
 import shutil
-from typing import Dict, List, Optional, Set, Tuple
 
 import yaml
 
 from error_codes import IsoQuantExitCode
 
 
-def load_tsv_config(config_file: str) -> Dict[str, str]:
+def load_tsv_config(config_file: str) -> dict[str, str]:
     config_dict = {}
     for line in open(config_file):
         if line.startswith("#"):
@@ -74,7 +73,7 @@ etalon_dict = {"etalon": "gffcompare/new_gtf_etalon.tsv",
 
 # YAML baseline section -> output file relative to the pipeline output folder
 # ({output}/{branch}/{run_name}/)
-YAML_PIPELINE_BASELINES: Dict[str, str] = {
+YAML_PIPELINE_BASELINES: dict[str, str] = {
     "transcripts": "gffcompare/new_gtf_etalon.tsv",
     "transcripts_td50": "gffcompare/new_gtf_etalon.tsv",
     "transcripts_td10": "gffcompare/new_gtf_etalon.tsv",
@@ -90,9 +89,9 @@ YAML_PIPELINE_BASELINES: Dict[str, str] = {
 }
 
 # run_pipeline.py writes all three gffcompare tolerances into one file, keyed "<section>.<metric>"
-PREFIXED_SECTIONS: Set[str] = {"transcripts", "transcripts_td50", "transcripts_td10"}
+PREFIXED_SECTIONS: set[str] = {"transcripts", "transcripts_td50", "transcripts_td10"}
 
-TIMING_METRICS: Set[str] = {"cpu_time", "clock_time"}
+TIMING_METRICS: set[str] = {"cpu_time", "clock_time"}
 
 SECTION_LINE = re.compile(r"^  ([A-Za-z0-9_]+):\s*$")
 METRIC_LINE = re.compile(r"^(    )(\S.*?):(\s+)(\S.*?)\s*$")
@@ -106,7 +105,7 @@ def barcode_etalon_path(base_output_dir: str, run_name: str) -> str:
     return path
 
 
-def load_section_values(section: str, base_output_dir: str, run_name: str) -> Optional[Dict[str, str]]:
+def load_section_values(section: str, base_output_dir: str, run_name: str) -> dict[str, str] | None:
     """New metric values of one baseline section, or None when there is no output to take them from."""
     if section == "barcode":
         path = barcode_etalon_path(base_output_dir, run_name)
@@ -140,8 +139,8 @@ def format_value(new: str) -> str:
         return json.dumps(new)
 
 
-def update_metric_line(line: str, section: str, new_values: Dict[str, str],
-                       timing: bool) -> Optional[Tuple[str, str, str, str]]:
+def update_metric_line(line: str, section: str, new_values: dict[str, str],
+                       timing: bool) -> tuple[str, str, str, str] | None:
     """Return (new line, metric, old value, new value) if this metric line of a section changes."""
     m = METRIC_LINE.match(line)
     if not m:
@@ -159,7 +158,7 @@ def update_metric_line(line: str, section: str, new_values: Dict[str, str],
 
 
 def update_yaml_baselines(config_file: str, run_name: str, base_output_dir: str,
-                          sections: Optional[Set[str]] = None, timing: bool = False,
+                          sections: set[str] | None = None, timing: bool = False,
                           dry_run: bool = False) -> None:
     """Update values in the baselines block of a YAML config from the outputs of a run.
 
@@ -180,9 +179,9 @@ def update_yaml_baselines(config_file: str, run_name: str, base_output_dir: str,
         return
     start = starts[0]
 
-    new_values: Optional[Dict[str, str]] = None
+    new_values: dict[str, str] | None = None
     section = None
-    changes: List[Tuple[str, str, str, str]] = []
+    changes: list[tuple[str, str, str, str]] = []
     for i in range(start + 1, len(lines)):
         line = lines[i]
         if line and not line.startswith(" ") and not line.startswith("#"):
