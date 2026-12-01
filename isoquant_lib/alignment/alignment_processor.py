@@ -6,7 +6,6 @@
 
 import logging
 import math
-from typing import Dict, Optional
 from collections import defaultdict
 from queue import PriorityQueue
 
@@ -272,7 +271,7 @@ class AlignmentCollector:
                  small_chr_max_coverage=1000000,
                  usual_gene_max_coverage=-1,
                  string_pools=None,
-                 polya_read_dict: Optional[Dict[str, ExternalPolyA]] = None):
+                 polya_read_dict: dict[str, ExternalPolyA] | None = None):
         self.chr_id = chr_id
         self.bam_pairs = bam_pairs
         self.params = params
@@ -652,7 +651,7 @@ class AlignmentCollector:
         return self.params.polya_trimmed == PolyATrimmed.none and self.params.fl_data
 
     def artificial_polya_strand(self, polya_info: PolyAInfo, external_polya: ExternalPolyA,
-                                strand: Optional[str], mapped_strand: str) -> Optional[str]:
+                                strand: str | None, mapped_strand: str) -> str | None:
         # the read end (as the transcript strand) the options mark as a polyA site for a read on the given strand;
         # None when nothing is marked, including a tail already found at that end
         if not self.adds_polya_site_to_read(polya_info, external_polya):
@@ -666,9 +665,9 @@ class AlignmentCollector:
             return None
         return inferred_strand
 
-    def set_polya_before_assignment(self, strand_predictor: Optional[ReadStrandPredictor],
+    def set_polya_before_assignment(self, strand_predictor: ReadStrandPredictor | None,
                                     alignment_info: AlignmentInfo, external_polya: ExternalPolyA,
-                                    mapped_strand: str) -> Optional[str]:
+                                    mapped_strand: str) -> str | None:
         # marks the site on the predicted read strand before the profiles are built, as for a tail found
         # in the sequence; returns the marked end
         if strand_predictor is None or not self.adds_polya_site_to_read(alignment_info.polya_info, external_polya):
@@ -681,7 +680,7 @@ class AlignmentCollector:
         return marked_strand
 
     def set_polya_after_assignment(self, read_assignment: ReadAssignment, alignment_info: AlignmentInfo,
-                                   external_polya: ExternalPolyA, marked_strand: Optional[str]) -> bool:
+                                   external_polya: ExternalPolyA, marked_strand: str | None) -> bool:
         # puts the site where the read strand from the assignment says, when it differs from the one marked
         # before the assignment; returns True when the polyA strand changed
         remove_artificial_polya_site(alignment_info.polya_info, marked_strand)
