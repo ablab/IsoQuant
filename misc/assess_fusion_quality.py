@@ -9,7 +9,6 @@
 import argparse
 import logging
 import sys
-from typing import Set, Tuple
 
 logger = logging.getLogger('FusionQA')
 
@@ -38,8 +37,8 @@ def parse_args():
     return parser.parse_args()
 
 
-def load_truth_set(truth_path: str) -> Set[Tuple[str, str]]:
-    truth_pairs: Set[Tuple[str, str]] = set()
+def load_truth_set(truth_path: str) -> set[tuple[str, str]]:
+    truth_pairs: set[tuple[str, str]] = set()
     with open(truth_path) as f:
         header = f.readline().strip().split('\t')
         left_idx = header.index("left_gene")
@@ -54,8 +53,8 @@ def load_truth_set(truth_path: str) -> Set[Tuple[str, str]]:
     return truth_pairs
 
 
-def load_predictions(fusion_tsv: str, min_support: int = 2) -> Set[Tuple[str, str]]:
-    predicted_pairs: Set[Tuple[str, str]] = set()
+def load_predictions(fusion_tsv: str, min_support: int = 2) -> set[tuple[str, str]]:
+    predicted_pairs: set[tuple[str, str]] = set()
     total_lines = 0
     filtered_lines = 0
     with open(fusion_tsv) as f:
@@ -79,7 +78,7 @@ def load_predictions(fusion_tsv: str, min_support: int = 2) -> Set[Tuple[str, st
     return predicted_pairs
 
 
-def compute_metrics(predicted: Set[Tuple[str, str]], truth: Set[Tuple[str, str]]):
+def compute_metrics(predicted: set[tuple[str, str]], truth: set[tuple[str, str]]):
     tp = len(predicted & truth)
     fp = len(predicted - truth)
     fn = len(truth - predicted)
