@@ -14,7 +14,7 @@
 
 import logging
 from collections import defaultdict
-from typing import Callable, Dict, List, Optional, Tuple, TYPE_CHECKING
+from typing import Callable, TYPE_CHECKING
 
 from ..common import TranscriptNaming, junctions_from_blocks
 from ..gene_info import TranscriptModel, TranscriptModelType
@@ -39,7 +39,7 @@ class TranscriptEndProcessor:
         self.novel_apa = ctx.novel_apa
 
     def correct_novel_transcript_ends(self, transcript_model: TranscriptModel,
-                                      assigned_reads: List[ReadAssignment]) -> None:
+                                      assigned_reads: list[ReadAssignment]) -> None:
         # Part 1: detector-based per-transcript end refinement. Build read-terminus
         # histograms from this model's own reads and snap each unsupported terminal
         # exon end to the dominant confident polyA/TSS peak (XGBoost detect_peaks);
@@ -106,7 +106,7 @@ class TranscriptEndProcessor:
         else:                        # unstranded: no polyA orientation
             model.polya_confirmed = model.tss_confirmed = False
 
-    def _terminal_model(self, strand: str, left: bool) -> Optional["XGBClassifier"]:
+    def _terminal_model(self, strand: str, left: bool) -> "XGBClassifier | None":
         # Which trained model applies to a genomic-side boundary. For '+' the
         # right end is the polyA site and the left is the TSS; for '-' reversed.
         # Returns None (-> positional fallback) for unstranded, or a side whose
@@ -123,8 +123,8 @@ class TranscriptEndProcessor:
         return get_tss_model() if self.use_tss_model else None
 
     @staticmethod
-    def _peak_boundary(histogram: Dict[int, int], model: "XGBClassifier",
-                       valid: Callable[[int], bool]) -> Optional[int]:
+    def _peak_boundary(histogram: dict[int, int], model: "XGBClassifier",
+                       valid: Callable[[int], bool]) -> int | None:
         # Best-supported detected peak satisfying the terminal-exon clamp.
         if not histogram:
             return None
@@ -134,7 +134,7 @@ class TranscriptEndProcessor:
         return max(peaks, key=lambda p: p.count).position
 
     @staticmethod
-    def _closest_inward(sorted_positions: List[int], boundary: int, greater: bool) -> Optional[int]:
+    def _closest_inward(sorted_positions: list[int], boundary: int, greater: bool) -> int | None:
         # Positional fallback: nearest read terminus on the inward side of the
         # current boundary (matches the original end-correction behaviour).
         for pos in sorted_positions:
@@ -145,7 +145,7 @@ class TranscriptEndProcessor:
         return None
 
     @staticmethod
-    def _confirmed_polya_pos(assignment: ReadAssignment, strand: str) -> Optional[int]:
+    def _confirmed_polya_pos(assignment: ReadAssignment, strand: str) -> int | None:
         # Detected polyA cleavage site of a read, matching the trained-model
         # domain (PolyACounter): only polyA-confirmed reads, at external_polya_pos
         # ('+') / external_polyt_pos ('-'). None otherwise.
@@ -159,8 +159,8 @@ class TranscriptEndProcessor:
         return None
 
     def _terminal_histograms(self, source_model: TranscriptModel,
-                             assigned_reads: List[ReadAssignment]) \
-            -> Tuple[Dict[int, List[ReadAssignment]], Dict[int, List[ReadAssignment]]]:
+                             assigned_reads: list[ReadAssignment]) \
+            -> tuple[dict[int, list[ReadAssignment]], dict[int, list[ReadAssignment]]]:
         # Build genomic-left (start) and genomic-right (end) read-terminus maps
         # matching what each trained model was fit on:
         #   - 3' polyA side: polyA-CONFIRMED reads at the detected cleavage site
@@ -196,7 +196,7 @@ class TranscriptEndProcessor:
         return start_reads, end_reads
 
     @staticmethod
-    def _intron_chain_key(model: TranscriptModel) -> Tuple[Tuple[int, int], ...]:
+    def _intron_chain_key(model: TranscriptModel) -> tuple[tuple[int, int], ...]:
         # Terminal-end-independent identity of a transcript: the tuple of its
         # introns derived from exon blocks, using the project-wide
         # junctions_from_blocks convention (actual intron coordinates, +1/-1).
@@ -285,8 +285,8 @@ class TranscriptEndProcessor:
         self.store.transcript_model_storage = kept
 
     def derive_alternative_end_models(self, source_model: TranscriptModel,
-                                      assigned_reads: List[ReadAssignment]) \
-            -> List[Tuple[TranscriptModel, List[ReadAssignment]]]:
+                                      assigned_reads: list[ReadAssignment]) \
+            -> list[tuple[TranscriptModel, list[ReadAssignment]]]:
         # Confident alternative polyA/TSS ends for a transcript, from its own
         # reads (per-transcript, so 5'/3' stay concordant). Returns (new model,
         # supporting reads) per alternative end, each model changing a single
@@ -350,8 +350,8 @@ class TranscriptEndProcessor:
                 new_models.append((nic, per_peak[pos]))
         return new_models
 
-    def _alternative_end_positions(self, histogram: Dict[int, int], model: "XGBClassifier",
-                                   annotated_pos: int, clamp: Callable[[int], bool]) -> List[int]:
+    def _alternative_end_positions(self, histogram: dict[int, int], model: "XGBClassifier",
+                                   annotated_pos: int, clamp: Callable[[int], bool]) -> list[int]:
         # Detected peaks representing a genuine alternative end: inside the
         # terminal exon, > apa_delta from the annotated end, and clearing BOTH an
         # absolute (min_novel_count) and a RELATIVE support cutoff. The relative
@@ -370,7 +370,7 @@ class TranscriptEndProcessor:
                 if abs(p.position - annotated_pos) > self.args.apa_delta and p.count >= cutoff]
 
     def _nic_model_with_boundary(self, source_model: TranscriptModel, transcript_type: TranscriptModelType,
-                                 start: Optional[int] = None, end: Optional[int] = None) -> TranscriptModel:
+                                 start: int | None = None, end: int | None = None) -> TranscriptModel:
         # Build an alternative-end model from a source one by replacing a single
         # terminal coordinate; the intron chain (internal exons) is unchanged.
         # transcript_type is novel_in_catalog for a known source, or the source's
