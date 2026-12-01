@@ -20,7 +20,6 @@ import argparse
 import csv
 import sys
 from itertools import product
-from typing import Optional
 
 
 def load_coordinate_file(filepath: str) -> list[tuple[str, list[str]]]:
@@ -112,7 +111,7 @@ def generate_spot_ids(
             out_handle.close()
 
 
-def main(args: Optional[list[str]] = None) -> None:
+def main(args: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="Generate barcode-to-spot-ID mapping for Visium HD composite barcodes. "
         "Computes the cartesian product of two per-part coordinate files."
