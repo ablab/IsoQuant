@@ -792,6 +792,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#visium-hd-with-read-splitting-split_molecules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Visium HD with read splitting (--split_molecules)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#curio-bioscience-curio" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1101,6 +1112,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#visium-hd-with-read-splitting-split_molecules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Visium HD with read splitting (--split_molecules)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#curio-bioscience-curio" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1226,6 +1248,17 @@ reads extracts and counts barcode windows, the counts pick the cell barcodes, an
 matches the reads against that much shorter list. See
 <a href="single_cell.html#detecting-cell-barcodes">detecting cell barcodes</a>.</p>
 <p>Supported for <code>tenX_v3</code>, <code>tenX_v2</code> and <code>visium_5prime</code>.</p>
+<p><code>--split_molecules</code></p>
+<p>Whether to split reads containing several cDNA molecules into one record per molecule:
+<code>auto</code> (default) splits wherever the protocol supports it (<code>tenX_v3</code>, <code>tenX_v2</code>, <code>stereoseq</code>,
+<code>visium_5prime</code>, <code>visium_hd</code>), <code>true</code> also fails for protocols that cannot split, <code>false</code> never splits.
+When splitting, the output has one row per molecule and a split FASTA is written, see
+<a href="single_cell.html#read-splitting">read splitting</a>.</p>
+<p><code>--barcode2barcode</code></p>
+<p><code>visium_hd</code> only. TSV file mapping barcodes (<code>PART1|PART2</code>) to spot IDs, <code>FILE[:barcode_col:spot_col]</code>
+with exactly one spot column. Barcodes are reported as spot IDs, and a read whose barcode is ambiguous
+between neighbouring barcodes is still assigned when all candidates belong to the same spot,
+see <a href="single_cell.html#spot-level-barcode-calling-visium-hd">spot-level barcode calling</a>.</p>
 <p><code>--no_gzip</code></p>
 <p>Do not compress the split reads FASTA. It is gzipped by default; aligners read it compressed,
 so there is normally no reason to turn this off.</p>
@@ -1315,7 +1348,7 @@ of them exactly.</p>
 </tr>
 </tbody>
 </table>
-<p><strong>10x Genomics with <code>--split_molecules</code></strong> (<code>tenX_v3</code>, <code>tenX_v2</code>):</p>
+<p><strong>10x Genomics with <code>--split_molecules</code></strong> (<code>tenX_v3</code>, <code>tenX_v2</code>, <code>visium_5prime</code>, <code>visium_hd</code>):</p>
 <table>
 <thead>
 <tr>
@@ -1427,7 +1460,15 @@ for details.</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>[R1 primer] [UMI (9bp)] [BC_part1 (15-16bp)] [BC_part2 (14-15bp)] VV [PolyT] [cDNA] [TSO]
 </span></code></pre></div></p>
 <p>Requires 2 barcode whitelist files (part 1 and part 2).
-The final barcode is the concatenation of both parts.</p>
+The barcode is reported as <code>PART1|PART2</code>.</p>
+<h3 id="visium-hd-with-read-splitting-split_molecules">Visium HD with read splitting (<code>--split_molecules</code>)</h3>
+<p>For concatenated ONT reads containing multiple Visium HD cDNA molecules; on by default
+(<code>--split_molecules auto</code>). The read and its reverse complement are scanned for successive
+<code>R1 ... polyT ... TSO</code> molecules. Both barcode parts are read backwards from each polyT, so a
+molecule is detected even when its R1 is damaged; the end of the 10x TSO
+(<code>ATGTACTCTGCGTTGATACCACTGCTT</code>) marks where the next molecule starts.</p>
+<p>As for 10x, the output includes one line per detected molecule, plus a split FASTA file with
+extracted cDNA segments. See <a href="single_cell.html#read-splitting">read splitting</a> for details.</p>
 <h3 id="curio-bioscience-curio">Curio Bioscience (<code>curio</code>)</h3>
 <p>Molecule structure:
 <div class="language-text highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>[PCR primer] [Left BC (8bp)] [Linker] [Right BC (6bp)] [UMI (9bp)] [PolyT] [cDNA]

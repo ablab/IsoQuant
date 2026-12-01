@@ -1316,9 +1316,12 @@ Each experiment is represented as a set of parameters (e.g. in curly brackets):<
 See more in <a href="examples.html">examples</a>.</p>
 <h3 id="other-input-options">Other input options:</h3>
 <p><code>--stranded</code>
-    Reads strandness type, supported values are: <code>forward</code>, <code>reverse</code>, <code>none</code>.</p>
+    Reads strandness type, supported values are: <code>forward</code>, <code>reverse</code>, <code>none</code>.
+    Affects: (1) read alignment; (2) strand detection in cases when strand cannot be detected using other critera (poly-A tail, canonical splice junctions, assigned isoform).</p>
 <p><code>--fl_data</code>
-    Input sequences represent full-length transcripts; both ends of the sequence are considered to be reliable.</p>
+    Input sequences represent full-length transcripts; both ends of the sequence are considered to be reliable.
+When no poly-A tail is detected (e.g. trimmed FLNC reads), the read 3' end is treated as a poly-A site.
+A read 5' end is treated as TSS.</p>
 <p><code>--polya_trimmed</code></p>
 <p>Indicate that reads were poly-A trimmed. Possible values are:</p>
 <ul>
@@ -1340,7 +1343,8 @@ See more in <a href="examples.html">examples</a>.</p>
   the side is taken from the <code>strand</code> column (FLNC reads are oriented, so it is normally <code>+</code>); reads with <code>polyAlen</code> 0 are treated as having no tail, and tails detected in their sequence are discarded.
   Use this option only with <code>flnc.bam</code> input (where tails are removed).</li>
 </ul>
-<p>Note that IsoQuant still runs sequence-based polyA tail detection for every read. If the external information and the sequence disagree, the external information is used.</p>
+<p>Note that IsoQuant still runs sequence-based polyA tail detection for every read. If the external information and the sequence disagree, the external information is used.
+The poly-A percentage in the log counts all reads marked as having a poly-A tail.</p>
 <p><code>--illumina_bam</code>
     Sorted and indexed BAM file(s) with short Illumina reads from the same sample. Short reads are used only for
     correcting splice sites (and not for transcript discovery or quantification).
@@ -1382,17 +1386,17 @@ IsoQuant will add <code>--read_group barcode_spot</code> automatically if <code>
 Useful for grouping single-cell/spatial data by cell type or spatial region instead of individual barcodes.</p>
 </li>
 <li>
-<p><code>barcode_barcode</code> - group by spot-level barcode mapping for UMI deduplication.
-Set barcode-to-spot mapping via <code>--barcode2barcode</code> option.
-IsoQuant will add <code>--read_group barcode_barcode</code> automatically if <code>--barcode2barcode</code> is set.
-Multiple barcodes mapping to the same spot are grouped together.</p>
+<p><code>barcode_cell</code> - group by cell id.
+Set barcode-to-cell mapping via <code>--barcode2cellid</code> option.
+IsoQuant will add <code>--read_group barcode_cell</code> automatically if <code>--barcode2cellid</code> is set.
+RNA velocity counts are computed for this grouping when it is present.</p>
 </li>
 <li>
 <p><code>barcode</code> - groups reads by cell barcode.
    When the number of barcodes is large, grouping counts by individual barcodes may take a long time.
    It is recommended to use <code>--barcode2spot</code> file instead.
    In single-cell/spatial modes, <code>barcode</code> grouping is added automatically if no barcode-related
-   grouping (<code>barcode</code>, <code>barcode_spot</code>, or <code>barcode_barcode</code>) is specified.</p>
+   grouping (<code>barcode</code>, <code>barcode_spot</code>, or <code>barcode_cell</code>) is specified.</p>
 </li>
 <li>
 <p><code>no_auto</code> - disable automatic read grouping.
@@ -1506,13 +1510,22 @@ inconsistent reads - fusion detection in particular - must keep reading the orig
 <li>
 <p><code>fusion</code> (requires gene annotation): fusion gene detection, produces:</p>
 </li>
-<li>Fusion gene predictions (<code>SAMPLE_ID.fusions.tsv</code>, one file per sample combining all its BAM files).</li>
+<li>
+<p>Fusion gene predictions (<code>SAMPLE_ID.fusions.tsv</code>, one file per sample combining all its BAM files).</p>
+</li>
+<li>
+<p><code>velocity</code> (requires gene annotation and a single-cell/spatial mode): 
+  per-cell spliced/unspliced counts for RNA velocity analysis, produces:</p>
+</li>
+<li>RNA velocity counts (<code>*.RNA_velocity_grouped_&lt;strategy&gt;</code> and <code>*.RNA_velocity_grouped_&lt;strategy&gt;.loom</code>),
+  computed for <code>barcode_cell</code> grouping when <code>--barcode2cellid</code> is set and for <code>barcode</code> grouping otherwise.</li>
 </ul>
 <p>Defaults when <code>--analysis</code> is not set:</p>
 <ul>
 <li>with <code>--genedb</code>: <code>quantification transcript_discovery</code>;</li>
 <li>without <code>--genedb</code>: <code>transcript_discovery</code> only;</li>
-<li>single-cell/spatial modes: <code>quantification</code> only.</li>
+<li>single-cell/spatial modes: <code>quantification</code> only;</li>
+<li><code>velocity</code> is added for <code>tenX_v3</code> and <code>tenX_v2</code> modes with less that 100K cells and when <code>--barcode2cellid</code> is set.</li>
 </ul>
 <p>Note that requesting <code>transcript_discovery</code> in a
 single-cell/spatial mode is allowed, but since it runs after UMI deduplication, it will not detect novel genes. 
@@ -1560,14 +1573,15 @@ preparation (see <a href="single_cell.html#read-splitting">read splitting</a>). 
   request that cannot be honoured is never silently ignored</li>
 <li><code>false</code> - never split</li>
 </ul>
-<p>Splitting is supported for <code>tenX_v3</code>, <code>tenX_v2</code>, <code>stereoseq</code> and <code>visium_5prime</code>. It is worth
+<p>Splitting is supported for <code>tenX_v3</code>, <code>tenX_v2</code>, <code>stereoseq</code>, <code>visium_5prime</code> and <code>visium_hd</code>. It is worth
 enabling even on libraries without concatenated molecules: on non-concatenated 10x data it
 recovers about one extra point of recall at unchanged precision, at roughly twice the barcode
-calling runtime.</p>
+calling runtime; on non-concatenated Visium HD data it changes neither precision nor recall.</p>
 <p>Splitting requires raw reads. The split molecules have to be aligned, so requesting it
 alongside an already aligned input (<code>--bam</code>) is contradictory and IsoQuant stops with an error
-- under <code>auto</code> as well as <code>true</code>. Supply the reads as FASTQ/FASTA to have them split and
-mapped, or pass <code>--split_molecules false</code> to use the alignments as given.</p>
+- under <code>auto</code> as well as <code>true</code>, and also with <code>--barcoded_bam</code> or <code>--barcoded_reads</code>. Supply
+the reads as FASTQ/FASTA to have them split and mapped, or pass <code>--split_molecules false</code> to use
+the alignments as given.</p>
 <p>The superseded mode names <code>tenX_v3_split</code>, <code>tenX_v2_split</code> and <code>stereoseq_nosplit</code> still work
 and are translated to the corresponding <code>--mode</code> plus <code>--split_molecules</code> combination.</p>
 <p><code>--barcode_whitelist</code></p>
@@ -1632,21 +1646,25 @@ However, you can specify one or more columns via colon symbol (similar to <code>
 <p>When <code>--barcode2spot</code> is set, <code>--read_group barcode_spot</code> will be set automatically
 to group counts by cell type, spatial regions, or other provided properties. 
 Grouping by raw barcode sequences will be disabled in this case, use <code>--read_group barcode</code> to enable it.</p>
+<p><code>--barcode2cellid</code></p>
+<p>Path to a 2-column TSV file mapping barcodes to cell ids, e.g. spatial barcodes assigned to segmented cells.
+Intended for per-cell RNA velocity in spatial data, where individual barcodes are spots.
+Enables <code>velocity</code> analysis.</p>
+<p>When <code>--barcode2cellid</code> is set, <code>--read_group barcode_cell</code> will be set automatically.
+Grouping by raw barcode sequences will be disabled in this case, use <code>--read_group barcode</code> to enable it.</p>
 <p><code>--molecule</code></p>
 <p>Path to a molecule description file (MDF) for <code>custom_sc</code> mode.
 Defines molecule structure for universal barcode extraction from any protocol.
 See <a href="single_cell.html#molecule-description-format-mdf">MDF format</a> for details.</p>
 <p><code>--barcode2barcode</code></p>
-<p><em>This option is still under development.</em></p>
-<p>Path to a TSV file with mapping barcodes to spot IDs for spot-level UMI deduplication.
-When multiple barcodes map to the same physical spot (e.g. at lower spatial resolution),
-this option groups them together during UMI deduplication, collapsing duplicates across the entire spot (not just the barcode).</p>
-<p>Format: <code>file.tsv</code> or <code>file.tsv:barcode_col:spot_col(s)</code> (same syntax as <code>--barcode2spot</code>).
-When multiple spot columns are provided, a separate UMI deduplication round is performed for each column and outputs 
-corresponding UMI-deduplicated reads only in <a href="formats.html#umi-filtering-allinfo-deprecated-old-format">allinfo format</a>.
-However, only the main (barcode-based) UMI-deduplicated reads will be used for quantification.</p>
-<p>When <code>--barcode2barcode</code> is set, <code>--read_group barcode_barcode</code> will be set automatically.
-Grouping by raw barcode sequences will be disabled in this case, use <code>--read_group barcode</code> to enable it.</p>
+<p><code>visium_hd</code> with <code>--barcode_whitelist</code> only. Path to a TSV file mapping Visium HD barcodes to spot IDs,
+<code>file.tsv</code> or <code>file.tsv:barcode_col:spot_col</code> with exactly one spot column, e.g. <code>barcode2spot.tsv:0:2</code>.
+Barcodes are reported as spot IDs of the selected resolution during barcode calling, and a read whose
+barcode is ambiguous between neighbouring 2 µm barcodes is still assigned when all candidates belong to
+the same spot. UMI deduplication and the default <code>--read_group barcode</code> then work on spot IDs, see
+<a href="single_cell.html#spot-level-barcode-calling-visium-hd">spot-level barcode calling</a>.
+With barcodes from <code>--barcoded_reads</code> or <code>--barcoded_bam</code> this option stops IsoQuant with an error,
+use <code>--barcode2spot</code> to group such barcodes into spots.</p>
 <p>For Visium HD composite barcodes, use <code>isoquant_lib/scripts/prepare_visium_spot_ids.py</code> to generate the mapping file.</p>
 <h2 id="algorithm-parameters">Algorithm parameters</h2>
 <h3 id="quantification">Quantification</h3>

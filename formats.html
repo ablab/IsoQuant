@@ -1235,7 +1235,7 @@ For full description of the output files and their naming, refer to <a href="out
 <li><code>canonical</code> - <code>True</code> if all introns are canonical, <code>Unspliced</code> for mono-exon reads, <code>.</code> if <code>--check_canonical</code> is not set;</li>
 <li><code>barcode</code> - cell barcode (<code>.</code> in bulk mode);</li>
 <li><code>umi</code> - UMI sequence (<code>.</code> in bulk mode);</li>
-<li><code>cell_type</code> - cell type or spot ID (<code>.</code> in bulk mode);</li>
+<li><code>cell_type</code> - cell type or spot ID from <code>--barcode2spot</code>, comma-separated when several spot columns are given (<code>.</code> if <code>--barcode2spot</code> is not set);</li>
 <li><code>groups</code> - comma-separated read group IDs;</li>
 <li><code>additional</code> - remaining key=value pairs (BAM tags, transcript_type, etc.).</li>
 </ul>
@@ -1377,15 +1377,7 @@ Tab-separated values, the columns are:</p>
 <p>Coordinate lists use <code>;%;</code> as the element separator.</p>
 <p>In single-cell/spatial modes IsoQuant always writes UMI-deduplication statistics to
 <code>SAMPLE_ID.UMI_filtered.ED{N}.stats.tsv</code> (independently of <code>--large_output</code>).</p>
-<p>When <code>--barcode2barcode</code> (spot-level UMI deduplication) is set, IsoQuant runs one
-extra UMI deduplication per spot column. These extra rounds do <strong>not</strong> emit their
-own <code>read_info</code> and are not used for quantification.
-Only the main barcode-based UMI deduplication outputs the default
-<code>SAMPLE_ID.read_info.tsv.gz</code> and the counts. </p>
-<p>Each extra round only writes UMI deduplicated reads in allinfo format to
-<code>SAMPLE_ID.UMI_filtered.barcode_barcode_col{C}.ED{N}.allinfo[.gz]</code> and corresponding
-statistics to <code>SAMPLE_ID.UMI_filtered.barcode_barcode_col{C}.ED{N}.stats.tsv</code>
-(<code>{C}</code> = 0-based spot-column index).</p>
+<p>When <code>--barcode2barcode</code> is set, spot ID is used instead out barcode (output files and UMI deduplication).</p>
 <h3 id="tagged-and-deduplicated-bam">Tagged and deduplicated BAM</h3>
 <p>Two optional BAM outputs for single-cell and spatial modes, enabled with
 <code>--large_output tagged_bam</code> and <code>--large_output deduplicated_bam</code> respectively. Both are

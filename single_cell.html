@@ -604,10 +604,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#spot-level-umi-deduplication" class="md-nav__link">
+  <a href="#spot-level-barcode-calling-visium-hd" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Spot-level UMI deduplication
+        Spot-level barcode calling (Visium HD)
       
     </span>
   </a>
@@ -1086,10 +1086,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#spot-level-umi-deduplication" class="md-nav__link">
+  <a href="#spot-level-barcode-calling-visium-hd" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Spot-level UMI deduplication
+        Spot-level barcode calling (Visium HD)
       
     </span>
   </a>
@@ -1346,17 +1346,12 @@ This file defines the structure of the sequencing molecule (barcodes, UMIs, link
 and allows IsoQuant to process reads from any single-cell or spatial protocol.
 See the <a href="#molecule-description-format-mdf">MDF format</a> section below for details.</p>
 <p><code>--barcode2barcode</code></p>
-<p><em>This option is still under development.</em></p>
-<p>Path to a TSV file with mapping barcodes to spot IDs for spot-level UMI deduplication.
-When multiple barcodes map to the same physical spot (e.g. at lower spatial resolution),
-this option groups them together during UMI deduplication, collapsing duplicates across the entire spot (not just the barcode).</p>
-<p>Format: <code>file.tsv</code> or <code>file.tsv:barcode_col:spot_col(s)</code> (same syntax as <code>--barcode2spot</code>).
-When multiple spot columns are provided, a separate UMI deduplication round is performed for each column and outputs 
-corresponding UMI-deduplicated reads only in <a href="formats.html#umi-filtering-allinfo-deprecated-old-format">allinfo format</a>.
-However, only the main (barcode-based) UMI-deduplicated reads will be used for quantification.</p>
-<p>When <code>--barcode2barcode</code> is set, <code>--read_group barcode_barcode</code> will be set automatically.
-Grouping by raw barcode sequences will be disabled in this case, use <code>--read_group barcode</code> to enable it.</p>
-<p>For Visium HD composite barcodes, use <code>isoquant_lib/scripts/prepare_visium_spot_ids.py</code> to generate the mapping file.</p>
+<p>Only valid with <code>visium_hd</code> mode and <code>--barcode_whitelist</code>. Path to a TSV file mapping Visium HD barcodes to spot IDs,
+<code>file.tsv</code> or <code>file.tsv:barcode_col:spot_col</code> with exactly one spot column, e.g. <code>barcode2spot.tsv:0:2</code>.
+Barcodes will be reported as spot IDs. Ambioguous barcode sequences representing the same spot will still be called.
+Spot IDs will be used instead barcode sequences in all output and UMI deduplication, see
+<a href="#spot-level-barcode-calling-visium-hd">spot-level barcode calling</a>.</p>
+<p>For Visium HD composite barcodes, you can use <code>isoquant_lib/scripts/prepare_visium_spot_ids.py</code> to generate the mapping file.</p>
 <h2 id="molecule-description-format-mdf">Molecule description format (MDF)</h2>
 <p>The MDF format allows users to describe the structure of their sequencing molecule
 so that IsoQuant can extract barcodes and UMIs from arbitrary protocol.
@@ -1539,7 +1534,7 @@ per cDNA molecule.</p>
 </tr>
 </tbody>
 </table>
-<p>Supported for <code>tenX_v3</code>, <code>tenX_v2</code>, <code>stereoseq</code> and <code>visium_5prime</code>. <code>--split_molecules true</code>
+<p>Supported for <code>tenX_v3</code>, <code>tenX_v2</code>, <code>stereoseq</code>, <code>visium_5prime</code> and <code>visium_hd</code>. <code>--split_molecules true</code>
 with any other mode is an error rather than a silent no-op, so a request that cannot be
 honoured never passes unnoticed.</p>
 <p>When splitting, IsoQuant writes an additional output file (<code>*.split_reads_&lt;i&gt;.fa.gz</code>) containing
@@ -1550,14 +1545,9 @@ reads it compressed, so alignment is not slowed down.</p>
 <p>Splitting rewrites the reads, so the pieces have to be aligned afresh. Supplying an aligned
 BAM (<code>--bam</code>) says the opposite - that no mapping should happen - so the two requests
 contradict each other and IsoQuant aborts rather than guessing. This applies to <code>auto</code> as well
-as <code>true</code>: pass the raw reads if you want the molecules split and re-aligned, or
-<code>--split_molecules false</code> to analyse the alignments as they are.</p>
-<p>Splitting is worth leaving on even for libraries you do not expect to be concatenated: measured
-on non-concatenated 10x data it recovers about one extra point of recall at unchanged precision
-(87.3% → 88.3% on ONT R9, 89.6% → 90.5% on ONT cDNA R10.4), at roughly twice the barcode
-calling runtime.</p>
-<p>The superseded mode names <code>tenX_v3_split</code>, <code>tenX_v2_split</code> and <code>stereoseq_nosplit</code> still work
-and are translated to the corresponding <code>--mode</code> plus <code>--split_molecules</code> combination.</p>
+as <code>true</code>, and also when barcodes come with the alignments (<code>--barcoded_bam</code>, e.g. a Space Ranger
+or Cell Ranger BAM) or from <code>--barcoded_reads</code>: pass the raw reads if you want the molecules split
+and re-aligned, or <code>--split_molecules false</code> to analyse the alignments as they are.</p>
 <h2 id="umi-deduplication">UMI deduplication</h2>
 <p>All single-cell and spatial modes perform UMI-based PCR deduplication after isoform assignment.
 Within each cell barcode and gene, reads with similar UMIs (similarity criteria depends on the UMI length)
@@ -1568,17 +1558,21 @@ are collapsed into a single representative read.</p>
 3. Longer transcript alignment</p>
 <p>The resulting reads after UMI-deduplication are used for the subsequent analysis such as quantification and
 are stored in a <a href="formats.html#read-info-default-output"><code>read_info.tsv</code> file</a>.</p>
-<h3 id="spot-level-umi-deduplication">Spot-level UMI deduplication</h3>
-<p>When multiple barcodes correspond to the same spatial spot, UMI deduplication can be performed using 
-these spots instead of individual barcodes. 
-In this case, use <code>--barcode2barcode</code> option to provide barcode to spot mapping (see details above).</p>
+<h3 id="spot-level-barcode-calling-visium-hd">Spot-level barcode calling (Visium HD)</h3>
+<p>Each Visium HD barcode identifies a 2 µm spot, and the barcodes of neighbouring spots differ by one or two
+bases, which leads to ambiguities during barcode calling. 
+However, most analyses use 8 µm or 16 µm spots, which contain 4x4 or 8x8 such barcodes. When
+<code>--barcode2barcode</code> is given, the barcodes are reported as spot IDs of the
+selected resolution. Even if the barcode sequence cannot be determined unambiguously, it can be possible to determine a spot ID of a lower resolution.
+Exactly one spot column has to be selected (column 2 above, e.g. 8 µm).
+All output and UMI deduplication will use spot IDs instead of barcode seuqences.</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>isoquant.py<span class="w"> </span>--reference<span class="w"> </span>genome.fa<span class="w"> </span>--genedb<span class="w"> </span>genes.gtf<span class="w"> </span>--complete_genedb<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span>--fastq<span class="w"> </span>reads.fastq.gz<span class="w"> </span>--data_type<span class="w"> </span>nanopore<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">  </span>--mode<span class="w"> </span>visium_hd<span class="w"> </span>--barcode_whitelist<span class="w"> </span>part1.txt<span class="w"> </span>part2.txt<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">  </span>--barcode2barcode<span class="w"> </span>barcode2spot.tsv:0:1,2<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">  </span>--barcode2barcode<span class="w"> </span>barcode2spot.tsv:0:2<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="w">  </span>-o<span class="w"> </span>visium_output
 </span></code></pre></div>
-<p>For Visium HD, generate the mapping file from per-part coordinate files:</p>
+<p>For Visium HD, you can generate the mapping file from per-part coordinate files:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>python<span class="w"> </span>isoquant_lib/scripts/prepare_visium_spot_ids.py<span class="w"> </span>part1_to_y.tsv<span class="w"> </span>part2_to_x.tsv<span class="w"> </span>-o<span class="w"> </span>barcode2spot.tsv
 </span></code></pre></div>
 <h2 id="output">Output</h2>
@@ -1601,9 +1595,9 @@ Use <code>--read_group barcode</code> to group reads by barcode explicitly. In c
 Use <code>--read_group no_auto</code> to disable automatic grouping.</p>
 <p>The most common use-cases for single-cell/spatial data are grouping by barcode property (cell type, spot):</p>
 <p><code>--read_group barcode_spot</code> (requires <code>--barcode2spot</code>)</p>
-<p><code>--read_group barcode_barcode</code> (requires <code>--barcode2barcode</code>)</p>
 <p>or grouping by individual barcode (not recommended for datasets with many barcodes):</p>
 <p><code>--read_group barcode</code></p>
+<p>When Visium HD barcodes are <a href="#spot-level-barcode-calling-visium-hd">called as spot IDs</a>, <code>barcode</code> groups by spot.</p>
 <p>See the <a href="cmd.html#other-input-options">read grouping options</a> for the full list of grouping strategies.</p>
 
 
