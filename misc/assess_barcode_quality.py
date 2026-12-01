@@ -22,7 +22,6 @@ import gzip
 import re
 import sys
 from collections import defaultdict
-from typing import Dict, List, Optional, Set, Tuple
 
 try:
     import editdistance
@@ -52,7 +51,7 @@ JOINT_BARCODE_MODES = {'visium_hd_split'}
 JOINT_BARCODE_SEPARATOR = '|'
 
 
-def get_score_thresholds(barcode_length: int) -> Tuple[int, List[int]]:
+def get_score_thresholds(barcode_length: int) -> tuple[int, list[int]]:
     """
     Compute score thresholds based on barcode length.
 
@@ -65,13 +64,13 @@ def get_score_thresholds(barcode_length: int) -> Tuple[int, List[int]]:
 
 
 def load_truth_file(truth_file: str, barcode_col: int = 4,
-                    umi_col: int = 7) -> Dict[str, Tuple[str, Optional[str]]]:
+                    umi_col: int = 7) -> dict[str, tuple[str, str | None]]:
     """Load external ground truth file.
 
     Returns dict: read_id -> (barcode, umi).
     Strips leading '@' from read IDs to match IsoQuant output format.
     """
-    truth: Dict[str, Tuple[str, Optional[str]]] = {}
+    truth: dict[str, tuple[str, str | None]] = {}
     with open(truth_file) as f:
         for line in f:
             if line.startswith('Name\t') or line.startswith('#'):
@@ -87,7 +86,7 @@ def load_truth_file(truth_file: str, barcode_col: int = 4,
     return truth
 
 
-def extract_ground_truth_single(read_id: str) -> Tuple[Optional[str], Optional[str]]:
+def extract_ground_truth_single(read_id: str) -> tuple[str | None, str | None]:
     """
     Extract ground truth barcode and UMI from simulated read ID.
 
@@ -108,7 +107,7 @@ def extract_ground_truth_single(read_id: str) -> Tuple[Optional[str], Optional[s
     return barcode, umi
 
 
-def extract_ground_truth_split(read_id: str, barcode_length: int = 25, joint_barcodes: bool = False) -> Set[str]:
+def extract_ground_truth_split(read_id: str, barcode_length: int = 25, joint_barcodes: bool = False) -> set[str]:
     """
     Extract multiple ground truth barcodes from simulated read ID.
 
@@ -132,7 +131,7 @@ def extract_ground_truth_split(read_id: str, barcode_length: int = 25, joint_bar
     return barcodes
 
 
-def load_spot_map(spec: str) -> Dict[str, str]:
+def load_spot_map(spec: str) -> dict[str, str]:
     """Load FILE[:barcode_col:spot_col], a TSV mapping barcodes to spot IDs (gzip allowed)."""
     parts = spec.split(':')
     filename = parts[0]
@@ -151,7 +150,7 @@ def load_spot_map(spec: str) -> Dict[str, str]:
     return spot_map
 
 
-def to_spot(barcode: Optional[str], spot_map: Optional[Dict[str, str]]) -> Optional[str]:
+def to_spot(barcode: str | None, spot_map: dict[str, str] | None) -> str | None:
     """Translate a barcode into its spot; spot IDs reported by the caller pass through unchanged."""
     if not spot_map or not barcode:
         return barcode
@@ -164,9 +163,9 @@ def assess_single_barcode_mode(
     barcode_col: int = 1,
     umi_col: int = 2,
     score_col: int = 3,
-    min_score: Optional[int] = None,
-    spot_map: Optional[Dict[str, str]] = None
-) -> Dict[str, float]:
+    min_score: int | None = None,
+    spot_map: dict[str, str] | None = None
+) -> dict[str, float]:
     """
     Assess barcode calling quality for single-barcode modes.
 
@@ -323,8 +322,8 @@ def assess_split_barcode_mode(
     barcode_length: int = 25,
     barcode_col: int = 1,
     joint_barcodes: bool = False,
-    spot_map: Optional[Dict[str, str]] = None
-) -> Dict[str, float]:
+    spot_map: dict[str, str] | None = None
+) -> dict[str, float]:
     """
     Assess barcode calling quality for split modes (stereo_split, tenX_v3_split, tenX_v2_split, visium_hd_split).
 
@@ -426,9 +425,9 @@ def assess_split_barcode_mode(
 
 def assess_split_barcode_mode_with_truth(
     input_file: str,
-    truth_dict: Dict[str, Tuple[str, Optional[str]]],
+    truth_dict: dict[str, tuple[str, str | None]],
     barcode_col: int = 1
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """
     Assess barcode calling quality for split modes using external ground truth.
 
@@ -441,7 +440,7 @@ def assess_split_barcode_mode_with_truth(
         barcode_col: Column index for detected barcode
     """
     # Collect all detections per original read
-    read_detections: Dict[str, List[str]] = defaultdict(list)
+    read_detections: dict[str, list[str]] = defaultdict(list)
 
     with open(input_file) as f:
         for line in f:
@@ -493,7 +492,7 @@ def assess_split_barcode_mode_with_truth(
             incorrect_detections += len(valid_detections)
 
     # Compute metrics
-    metrics: Dict[str, float] = {
+    metrics: dict[str, float] = {
         'total_reads': total_reads,
         'reads_with_truth': reads_with_truth,
         'correct_reads': correct_reads,
@@ -522,7 +521,7 @@ def assess_split_barcode_mode_with_truth(
     return metrics
 
 
-def write_metrics(metrics: Dict[str, float], output_file: Optional[str] = None):
+def write_metrics(metrics: dict[str, float], output_file: str | None = None):
     """Write metrics to TSV file or stdout."""
     lines = []
     for key, value in sorted(metrics.items()):
@@ -540,7 +539,7 @@ def write_metrics(metrics: Dict[str, float], output_file: Optional[str] = None):
         print(output)
 
 
-def print_summary(metrics: Dict[str, float], mode: str):
+def print_summary(metrics: dict[str, float], mode: str):
     """Print human-readable summary to stderr."""
     print(f"\n=== Barcode Quality Assessment ({mode}) ===", file=sys.stderr)
     print(f"Total reads: {metrics.get('total_reads', 0)}", file=sys.stderr)
