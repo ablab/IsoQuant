@@ -1,5 +1,4 @@
 import logging
-from typing import Optional, List
 from intervaltree import IntervalTree
 
 logger = logging.getLogger('IsoQuant')
@@ -11,7 +10,7 @@ class GenomicIntervalIndex:
     Pre-builds interval trees for genes and exons to eliminate repeated database queries.
     """
 
-    def __init__(self, genedb, chromosomes: Optional[List[str]] = None):
+    def __init__(self, genedb, chromosomes: list[str] | None = None):
         self.db = genedb
         self.gene_trees: dict = {}
         self.exon_trees: dict = {}
@@ -59,7 +58,7 @@ class GenomicIntervalIndex:
         logger.info(f"Built gene trees for {len(self.gene_trees)} chromosomes with {gene_count} genes")
         logger.info(f"Built exon trees for {len(self.exon_trees)} chromosomes with {exon_count} exons")
 
-    def get_genes_at(self, chrom: str, pos: int, window: Optional[int] = None) -> list:
+    def get_genes_at(self, chrom: str, pos: int, window: int | None = None) -> list:
         """Return all gene features overlapping ``pos`` (or ``[pos-window, pos+window]``) on ``chrom``."""
         if chrom not in self.gene_trees:
             return []
@@ -83,7 +82,7 @@ class GenomicIntervalIndex:
                 )
         return genes
 
-    def get_exons_at(self, chrom: str, pos: int, window: Optional[int] = None) -> list:
+    def get_exons_at(self, chrom: str, pos: int, window: int | None = None) -> list:
         """Return all exon features overlapping ``pos`` (or ``[pos-window, pos+window]``) on ``chrom``."""
         if chrom not in self.exon_trees:
             return []
