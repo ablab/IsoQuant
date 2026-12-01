@@ -29,7 +29,6 @@ import os
 import sys
 from collections import defaultdict
 from traceback import print_exc
-from typing import Optional
 
 import gffutils
 
@@ -119,7 +118,7 @@ def get_or_build_db(gtf_path: str) -> gffutils.FeatureDB:
     return gffutils.FeatureDB(db_path, keep_order=True)
 
 
-def annotated_position(strand: str, exon_blocks: list, mode: str) -> Optional[int]:
+def annotated_position(strand: str, exon_blocks: list, mode: str) -> int | None:
     """Match PolyACounter._annotated_position / TSSCounter._annotated_position.
     exon_blocks is a list of ``(start, end)`` tuples sorted by genomic
     coordinate. ``mode`` is ``polya`` or ``tss``."""
@@ -138,7 +137,7 @@ def annotated_position(strand: str, exon_blocks: list, mode: str) -> Optional[in
     return None
 
 
-def annotated_polya(strand: str, exon_blocks: list) -> Optional[int]:
+def annotated_polya(strand: str, exon_blocks: list) -> int | None:
     return annotated_position(strand, exon_blocks, "polya")
 
 
@@ -238,7 +237,7 @@ def _prf(tp: int, n_pred: int, n_truth: int) -> tuple:
 
 
 def compute_metrics(predictions: list, truth: dict, tolerance: int,
-                    expressed: Optional[set] = None) -> dict:
+                    expressed: set | None = None) -> dict:
     """Site-level evaluation. Each truth polyA site is an independent target.
 
     Precision: fraction of predictions that match some truth site.
@@ -279,7 +278,7 @@ def compute_metrics(predictions: list, truth: dict, tolerance: int,
             unmatched += 1
             continue
         entries = truth[tid]
-        best_d: Optional[int] = None
+        best_d: int | None = None
         best_novel: bool = False
         for chr_id, pos, novel in entries:
             if chr_id != p["chromosome"]:
