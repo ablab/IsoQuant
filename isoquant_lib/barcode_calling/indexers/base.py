@@ -12,14 +12,14 @@ ArrayKmerIndexer: Array-based with 2-bit encoding, best for k <= 8
 """
 
 import math
-from typing import List, Tuple, Iterable, Dict, DefaultDict
+from typing import Iterable
 from collections import defaultdict
 
 from ..common import NUCL2BIN as SHARED_NUCL2BIN
 
 # Returned for k-mers absent from an index. A shared empty tuple, so a miss costs no
 # allocation -- lookups run once per base of every scanned region.
-_NO_HITS: Tuple[int, ...] = ()
+_NO_HITS: tuple[int, ...] = ()
 
 
 class KmerIndexer:
@@ -38,12 +38,12 @@ class KmerIndexer:
             known_strings: Collection of reference sequences (barcodes/UMIs)
             kmer_size: Length of k-mers to use for indexing
         """
-        self.seq_list: List[str] = list(known_strings)
+        self.seq_list: list[str] = list(known_strings)
         self.k: int = kmer_size
         # A plain dict, never a defaultdict: lookups scan whole cDNA regions, and a
         # subscript read on a defaultdict would insert an entry per foreign k-mer,
         # growing the index without bound for the life of the process.
-        self.index: Dict[str, List[int]] = {}
+        self.index: dict[str, list[int]] = {}
         self._index()
 
     def _get_kmers(self, seq: str) -> Iterable[str]:
@@ -74,7 +74,7 @@ class KmerIndexer:
         return len(self.seq_list) == 0
 
     def get_occurrences(self, sequence: str, max_hits: int = 0, min_kmers: int = 1,
-                        hits_delta: int = 1, ignore_equal: bool = False) -> List[Tuple[str, int, List[int]]]:
+                        hits_delta: int = 1, ignore_equal: bool = False) -> list[tuple[str, int, list[int]]]:
         """
         Find indexed sequences with shared k-mers.
 
@@ -89,8 +89,8 @@ class KmerIndexer:
             List of (sequence, shared_kmer_count, kmer_positions) tuples,
             sorted by shared k-mer count (descending)
         """
-        barcode_counts: DefaultDict[int, int] = defaultdict(int)
-        barcode_positions: DefaultDict[int, List[int]] = defaultdict(list)
+        barcode_counts: defaultdict[int, int] = defaultdict(int)
+        barcode_positions: defaultdict[int, list[int]] = defaultdict(list)
 
         for pos, kmer in enumerate(self._get_kmers(sequence)):
             for i in self.index.get(kmer, _NO_HITS):
@@ -127,7 +127,7 @@ class KmerIndexer:
             yield kmer
 
     # [start, end]
-    def get_occurrences_substr(self, sequence, start, end, max_hits=0, min_kmers=1, hits_delta=1) -> List[Tuple[str, int, List[int]]]:
+    def get_occurrences_substr(self, sequence, start, end, max_hits=0, min_kmers=1, hits_delta=1) -> list[tuple[str, int, list[int]]]:
         """
         Find indexed sequences with shared k-mers.
 
@@ -142,8 +142,8 @@ class KmerIndexer:
             List of (sequence, shared_kmer_count, kmer_positions) tuples,
             sorted by shared k-mer count (descending)
         """
-        barcode_counts: DefaultDict[int, int] = defaultdict(int)
-        barcode_positions: DefaultDict[int, List[int]] = defaultdict(list)
+        barcode_counts: defaultdict[int, int] = defaultdict(int)
+        barcode_positions: defaultdict[int, list[int]] = defaultdict(list)
 
         for pos, kmer in enumerate(self._get_kmers_substr(sequence, start, end)):
             for i in self.index.get(kmer, _NO_HITS):
@@ -178,7 +178,7 @@ class ArrayKmerIndexer:
     """
 
     # the shared 2-bit encoding, so a code means the same thing here as everywhere else
-    NUCL2BIN: Dict[str, int] = SHARED_NUCL2BIN
+    NUCL2BIN: dict[str, int] = SHARED_NUCL2BIN
 
     def __init__(self, known_strings: Iterable[str], kmer_size: int = 6):
         """
@@ -188,10 +188,10 @@ class ArrayKmerIndexer:
             known_strings: Collection of reference sequences
             kmer_size: Length of k-mers (recommended <= 8)
         """
-        self.seq_list: List[str] = list(known_strings)
+        self.seq_list: list[str] = list(known_strings)
         self.k: int = kmer_size
         total_kmers = int(math.pow(4, kmer_size))  # 4^k possible k-mers
-        self.index: List[List[int]] = [[] for _ in range(total_kmers)]
+        self.index: list[list[int]] = [[] for _ in range(total_kmers)]
         self.mask: int = (1 << (2 * self.k)) - 1
         self._index()
 
@@ -231,10 +231,10 @@ class ArrayKmerIndexer:
         return len(self.seq_list) == 0
 
     def get_occurrences(self, sequence: str, max_hits: int = 0, min_kmers: int = 1,
-                        hits_delta: int = 1, ignore_equal: bool = False) -> List[Tuple[str, int, List[int]]]:
+                        hits_delta: int = 1, ignore_equal: bool = False) -> list[tuple[str, int, list[int]]]:
         """Find indexed sequences with shared k-mers."""
-        barcode_counts: DefaultDict[int, int] = defaultdict(int)
-        barcode_positions: DefaultDict[int, List[int]] = defaultdict(list)
+        barcode_counts: defaultdict[int, int] = defaultdict(int)
+        barcode_positions: defaultdict[int, list[int]] = defaultdict(list)
 
         for pos, kmer_idx in enumerate(self._get_kmer_indexes(sequence)):
             for i in self.index[kmer_idx]:
