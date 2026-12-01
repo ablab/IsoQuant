@@ -107,7 +107,7 @@ class ExonCorrector:
 
     @staticmethod
     def missed_terminal_intron_indices(match: IsoformMatch) -> Tuple[List[int], List[int]]:
-        # isoform introns the read lacks at its genomic left / right end, as found by polyA/T verification
+        # isoform introns the read lacks at its genomic left / right end, as found by read end verification
         left: List[int] = []
         right: List[int] = []
         for e in match.match_subclassifications:
@@ -121,8 +121,9 @@ class ExonCorrector:
 
     def add_missed_terminal_introns(self, read_assignment: ReadAssignment, read_region: Tuple[int, int],
                                     new_introns: List[Tuple[int, int]]) -> Tuple[Tuple[int, int], List[Tuple[int, int]]]:
-        # The read's polyA/T sits at the inner end of the isoform's short terminal exon(s), which the aligner clipped:
-        # add the isoform's terminal intron(s) and extend the read to the isoform end.
+        # The read's polyA/T, or the 5' end of a full-length read, sits at the inner end of the isoform's short
+        # terminal exon(s), which the aligner clipped: add the isoform's terminal intron(s) and extend the read to the
+        # isoform end.
         # Done only when every isoform the read is assigned to lacks the same introns.
         missed_left: Optional[List[Tuple[int, int]]] = None
         missed_right: Optional[List[Tuple[int, int]]] = None

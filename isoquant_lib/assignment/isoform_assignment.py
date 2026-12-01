@@ -417,8 +417,8 @@ class SupplementaryMatchConstants:
     extra_left_region = (extra_left_mod_position, extra_left_mod_position)
     extra_right_region = (extra_right_mod_position, extra_right_mod_position)
     absent_position = (1 << 31) - 1
-    # read region of terminal_exon_misalignment events made by polyA verification: the read has no counterpart of
-    # the isoform's terminal intron(s), isoform_region holds the index of the missed isoform intron
+    # read region of terminal_exon_misalignment events made by read end (polyA/T, FL 5' end) verification: the read
+    # has no counterpart of the isoform's terminal intron(s), isoform_region holds the index of the missed intron
     missed_terminal_region = (absent_position, absent_position)
 
 
