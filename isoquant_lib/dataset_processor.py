@@ -17,7 +17,6 @@ from enum import Enum, unique
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
-from typing import Dict, List, Optional
 
 import gffutils
 import pysam
@@ -121,7 +120,7 @@ class DatasetProcessor:
         self.alignment_stat_counter = EnumStats()
         self.transcript_type_dict = {}
         # Per-sample QC summary, written as SAMPLE.summary_stats.json / SAMPLE.summary.html
-        self.run_summary: Optional[RunSummary] = None
+        self.run_summary: RunSummary | None = None
         # each experiment derives its polyA requirements from the options as given,
         # never from the flags the previous experiment left in args
         self.user_defined_require_monointronic_polya = args.require_monointronic_polya
@@ -334,7 +333,7 @@ class DatasetProcessor:
                 return sum(1 for line in cell_barcodes if line.strip())
         return barcode_count
 
-    def velocity_is_active(self, cell_count: Optional[int]) -> bool:
+    def velocity_is_active(self, cell_count: int | None) -> bool:
         """Per-sample RNA velocity decision, read by ReadAssignmentAggregator.
 
         Velocity enabled by default on per-barcode grouping is skipped when there are too many
@@ -436,7 +435,7 @@ class DatasetProcessor:
     def get_chr_list(self):
         return self.chr_ids
 
-    def collect_reads(self, sample, checkpoints: CheckpointStore) -> Dict:
+    def collect_reads(self, sample, checkpoints: CheckpointStore) -> dict:
         """The collect stage: per-chromosome alignment processing, multimapper resolution.
 
         Returns the alignment statistics as the stage state; a resumed run restores them
@@ -532,7 +531,7 @@ class DatasetProcessor:
         return {"alignment_stats": enum_stats_to_state(self.alignment_stat_counter.stats_dict),
                 "covers_all_reads": covers_all_reads}
 
-    def restore_collection_stats(self, state: Optional[Dict]) -> None:
+    def restore_collection_stats(self, state: dict | None) -> None:
         """Re-apply what a skipped collect stage would have left in memory."""
         if not state:
             return
@@ -608,11 +607,11 @@ class DatasetProcessor:
                                               grouping_strategy_names=self.grouping_strategy_names,
                                               for_merge=True)
 
-        def fragments_of(file_name: str) -> List[str]:
+        def fragments_of(file_name: str) -> list[str]:
             return merge_file_list(file_name, label, chr_ids, fragment_dir)
 
         # one merge stage: concatenate the per-chr pieces of a printer output (TSV/BED) into its final file
-        def merge_printer_output(name: str, enabled: bool, final_name: str, make_printer, header_lines: Optional[int],
+        def merge_printer_output(name: str, enabled: bool, final_name: str, make_printer, header_lines: int | None,
                       message: str) -> None:
             def run() -> None:
                 printer = make_printer()
@@ -709,7 +708,7 @@ class DatasetProcessor:
         mark_done_with_debug_hook(checkpoints, "merge")
 
     # two merge stages per counter: concatenate its per-chr counts, then convert (TPM/matrix/MTX/loom)
-    def merge_counter(self, checkpoints: CheckpointStore, counter, label: str, chr_ids: List[str],
+    def merge_counter(self, checkpoints: CheckpointStore, counter, label: str, chr_ids: list[str],
                       fragment_dir: str, unaligned: int, finalize: bool) -> None:
         """Two stages per counter: a mechanical merge of the fragments, then the conversion
         (TPM, matrix, MTX, loom), which depends on the options and the number of groups."""
@@ -737,8 +736,8 @@ class DatasetProcessor:
                   enabled=finalize, keep_tmp=keep_tmp)
 
     # one merge stage: concatenate the per-chr polyA/TSS training CSVs (developer option)
-    def merge_training_csv(self, checkpoints: CheckpointStore, name: str, csv_path: Optional[str], fragment_base: str,
-                      label: str, chr_ids: List[str], fragment_dir: str) -> None:
+    def merge_training_csv(self, checkpoints: CheckpointStore, name: str, csv_path: str | None, fragment_base: str,
+                      label: str, chr_ids: list[str], fragment_dir: str) -> None:
         """Developer training-data collection: concatenate the per-chromosome training
         fragments (written by TerminalCounter._dump_training_features) into the CSV."""
         def run() -> None:
