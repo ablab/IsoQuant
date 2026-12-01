@@ -1,7 +1,6 @@
 import logging
 import re
 from collections import defaultdict
-from typing import Dict, List, Optional, Set, Tuple
 import gffutils
 import pysam
 import mappy as mp
@@ -20,13 +19,13 @@ _CIGAR_CACHE = {}  # cigar_string → aligned_length
 
 
 class FusionDetector:
-    def __init__(self, bam_path: str, gene_db_path: str, reference_fasta: Optional[str]) -> None:
+    def __init__(self, bam_path: str, gene_db_path: str, reference_fasta: str | None) -> None:
         self.bam_path = bam_path
         self.genedb_path = gene_db_path
         self.db = gffutils.FeatureDB(gene_db_path, keep_order=True)
-        self.fusion_candidates: Dict[str, Set[str]] = defaultdict(set)
+        self.fusion_candidates: dict[str, set[str]] = defaultdict(set)
         # store breakpoint counts per fusion key: {(chr1,pos1,chr2,pos2): count}
-        self.fusion_breakpoints: Dict[str, Dict[Tuple, int]] = defaultdict(lambda: defaultdict(int))
+        self.fusion_breakpoints: dict[str, dict[tuple, int]] = defaultdict(lambda: defaultdict(int))
         # optional reference and aligner for soft-clip realignment
         self.reference_fasta = reference_fasta
         try:
@@ -221,7 +220,7 @@ class FusionDetector:
             )
             return name_or_id
 
-    def resolve_gene_name(self, name_or_id: Optional[str]) -> Optional[str]:
+    def resolve_gene_name(self, name_or_id: str | None) -> str | None:
         """
         Resolve Ensembl or other identifiers (e.g. ENS*, RP11*) to gene symbols
         when possible. Falls back to returning the input unchanged.
@@ -240,13 +239,13 @@ class FusionDetector:
         self._resolved_name_cache[name_or_id] = resolved
         return resolved
 
-    def has_antisense_suffix(self, gene_name: Optional[str]) -> bool:
+    def has_antisense_suffix(self, gene_name: str | None) -> bool:
         """Return True if ``gene_name`` ends with an antisense/regulatory suffix (AS1, DT, etc.)."""
         if not gene_name or not isinstance(gene_name, str):
             return False
         return ANTISENSE_SUFFIX_RE.search(gene_name) is not None
 
-    def strip_antisense_suffix(self, gene_name: Optional[str]) -> Optional[str]:
+    def strip_antisense_suffix(self, gene_name: str | None) -> str | None:
         """Strip antisense/regulatory suffix from a gene name and return the bare locus name."""
         if not gene_name or not isinstance(gene_name, str):
             return gene_name
@@ -433,7 +432,7 @@ class FusionDetector:
                 best_score = score
         return best_gene, best_score if best_score is not None else 0.0
 
-    def assign_fusion_gene(self, chrom: str, pos: int, window: int = 1000) -> Tuple[Optional[str], float]:
+    def assign_fusion_gene(self, chrom: str, pos: int, window: int = 1000) -> tuple[str | None, float]:
         """Assign the best gene at a genomic location using exonic priority and scoring.
 
         Returns ``(gene_name, score)`` or ``(None, 0.0)`` if no genes are found.
@@ -529,7 +528,7 @@ class FusionDetector:
                 sa_used = True
         return sa_used
 
-    def detect_softclip(self, read, min_len: int = 50) -> Tuple[Optional[str], int]:
+    def detect_softclip(self, read, min_len: int = 50) -> tuple[str | None, int]:
         """Detect a single large terminal soft-clip; returns ``(side, length)`` or ``(None, 0)``."""
         cigartuples = getattr(read, "cigartuples", None)
         if cigartuples:
@@ -568,7 +567,7 @@ class FusionDetector:
             return 0
         return sum(l for op, l in cigartuples if op in (0, 7, 8))
 
-    def aligned_len_from_cigarstring(self, cigar: Optional[str]) -> int:
+    def aligned_len_from_cigarstring(self, cigar: str | None) -> int:
         """Sum the read-aligned operations (M, =, X) from a CIGAR string."""
         return self._cached_aligned_len_from_cigarstring(cigar)
 
@@ -647,10 +646,10 @@ class FusionDetector:
             return "intergenic"
         return str(g)
 
-    def record_fusion(self, context1: Optional[str], context2: Optional[str],
+    def record_fusion(self, context1: str | None, context2: str | None,
                       read_name: str, chrom1: str, pos1: int, chrom2: str, pos2: int,
-                      left_score: Optional[float] = None,
-                      right_score: Optional[float] = None) -> None:
+                      left_score: float | None = None,
+                      right_score: float | None = None) -> None:
         """Record a fusion observation: register supporting read, breakpoint, and per-read scores."""
         if self._is_mitochondrial_candidate(chrom1, chrom2, context1, context2):
             return
@@ -675,7 +674,7 @@ class FusionDetector:
         meta["supporting_reads"].add(read_name)
         meta["support"] = len(meta["supporting_reads"])
 
-    def normalize_gene_label(self, gene: Optional[str]) -> str:
+    def normalize_gene_label(self, gene: str | None) -> str:
         """Normalize any gene identifier to a canonical gene symbol string (or ``intergenic``)."""
         if not gene:
             return "intergenic"
@@ -751,9 +750,9 @@ class FusionDetector:
         (p1, p2, _total) = best
         return (c1, p1, c2, p2), best[2]
 
-    def parse_sa_entries(self, sa_tag: Optional[str]) -> List[Tuple]:
+    def parse_sa_entries(self, sa_tag: str | None) -> list[tuple]:
         """Parse a BAM ``SA`` tag string into a list of ``(chrom, pos, strand, cigar, mapq, nm)`` tuples."""
-        entries: List[Tuple] = []
+        entries: list[tuple] = []
         if not sa_tag:
             return entries
         for sa in sa_tag.split(";"):
@@ -778,9 +777,9 @@ class FusionDetector:
             entries.append((chrom, pos, strand, cigar, mapq, nm))
         return entries
 
-    def estimate_breakpoint(self, read, sa_pos: Optional[int],
-                            clip_side: Optional[str] = None,
-                            sa_cigar: Optional[str] = None) -> tuple:
+    def estimate_breakpoint(self, read, sa_pos: int | None,
+                            clip_side: str | None = None,
+                            sa_cigar: str | None = None) -> tuple:
         """Estimate left/right fusion breakpoints from a read and its SA mate."""
         left_chr = read.reference_name
         prim_start = self.safe_reference_start(read)
@@ -964,8 +963,8 @@ class FusionDetector:
             return []
 
     def _is_mitochondrial_candidate(self, c1: str, c2: str,
-                                    left_gene: Optional[str],
-                                    right_gene: Optional[str]) -> bool:
+                                    left_gene: str | None,
+                                    right_gene: str | None) -> bool:
         """Return True if either side of a fusion candidate appears mitochondrial."""
         mito_chrs = {"chrM", "MT", "M", "chrMT", "mitochondrion"}
         if (c1 in mito_chrs) or (c2 in mito_chrs):
@@ -1031,7 +1030,7 @@ class FusionDetector:
             except Exception:
                 meta["best_hit_mapq"] = 0
 
-    def canonical_locus_name(self, gene_name: Optional[str]) -> Optional[str]:
+    def canonical_locus_name(self, gene_name: str | None) -> str | None:
         """Collapse antisense/divergent transcript names to the canonical locus name."""
         if not gene_name:
             return gene_name
@@ -1114,9 +1113,9 @@ class FusionDetector:
         logger.debug(f"Could not find biotype for {gene_symbol} (chrom={chrom}, pos={pos}, cache_size={len(self._symbol_biotype_cache)})")
         return None
 
-    def get_gene_biotype(self, gene_name: Optional[str],
-                         chrom: Optional[str] = None,
-                         pos: Optional[int] = None) -> Optional[str]:
+    def get_gene_biotype(self, gene_name: str | None,
+                         chrom: str | None = None,
+                         pos: int | None = None) -> str | None:
         """Retrieve the biotype for a gene name, optionally disambiguating by ``(chrom, pos)``."""
         if not gene_name:
             return None
@@ -1128,7 +1127,7 @@ class FusionDetector:
         self.fusion_assigned_pairs.clear()
         self.fusion_read_scores.clear()
 
-    def _update_metadata_flags(self, meta: dict, flags: dict, confidence: Optional[float] = None) -> None:
+    def _update_metadata_flags(self, meta: dict, flags: dict, confidence: float | None = None) -> None:
         """Update metadata with computed flags and confidence score."""
         if confidence is not None:
             meta["confidence"] = confidence
@@ -1137,7 +1136,7 @@ class FusionDetector:
     def validate_candidates(self, min_support: int = 2, window: int = 25,
                             require_gene_names: bool = True,
                             allow_cis_sage: bool = True,
-                            max_intra_chr_distance: Optional[int] = None,
+                            max_intra_chr_distance: int | None = None,
                             min_confidence_threshold: float = 0.30,
                             low_confidence_support_cutoff: int = 2) -> None:
         """Run the validation pipeline: gating, classification, reconstruction, and scoring."""

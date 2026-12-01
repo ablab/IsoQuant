@@ -1,6 +1,5 @@
 import logging
 from collections import defaultdict
-from typing import Optional
 
 logger = logging.getLogger('IsoQuant')
 
@@ -20,7 +19,7 @@ class FusionValidator:
                 logger.debug(f"Got breakpoint for {fusion_key}: {left_chr}:{left_pos} - {right_chr}:{right_pos}")
         return left_chr, left_pos, right_chr, right_pos
 
-    def _is_allowed_biotype(self, biotype: Optional[str]) -> bool:
+    def _is_allowed_biotype(self, biotype: str | None) -> bool:
         """Return True if ``biotype`` is in the fusion-allowed whitelist (protein-coding, IG, TR)."""
         allowed_biotypes = {
             "protein_coding",
@@ -198,7 +197,7 @@ class FusionValidator:
                     meta["reasons"] = []
                 meta["reasons"].extend(artifact_reasons)
 
-    def _is_ribosomal_or_histone_gene(self, gene_name: Optional[str]) -> bool:
+    def _is_ribosomal_or_histone_gene(self, gene_name: str | None) -> bool:
         """Return True if ``gene_name`` matches a ribosomal or histone name pattern."""
         if not gene_name or not isinstance(gene_name, str):
             return False
@@ -206,7 +205,7 @@ class FusionValidator:
         rib_hist_patterns = ('RPL', 'RPS', 'RPLP', 'HIST', 'H1', 'H2A', 'H2B', 'H3', 'H4')
         return any(gene_upper.startswith(p) for p in rib_hist_patterns)
 
-    def is_driver_gene(self, gene: Optional[str]) -> bool:
+    def is_driver_gene(self, gene: str | None) -> bool:
         """Return True if ``gene`` is in the curated driver-gene whitelist."""
         driver_genes = {
             "BCR", "ABL1", "RUNX1", "RUNX1T1", "PML", "RARA", "ETV6",
@@ -225,7 +224,7 @@ class FusionValidator:
         g = gene.upper()
         return g.startswith(prefixes)
 
-    def confidence(self, meta: dict, flags: Optional[dict] = None) -> float:
+    def confidence(self, meta: dict, flags: dict | None = None) -> float:
         """Compute the final confidence score from support, reconstruction, realignment, and priors."""
         # Start from clustered support normalized
         support = min(meta.get("support", 0), 10) / 10.0

@@ -11,7 +11,6 @@ Stereo-seq uses spatial barcodes with linker sequences and optional TSO detectio
 """
 
 import logging
-from typing import List
 
 from ..indexers import ArrayKmerIndexer, Dict2BitKmerIndexer, SharedMemoryArray2BitKmerIndexer
 from ..common import (
@@ -36,7 +35,7 @@ class StereoBarcodeDetector:
     TERMINAL_MATCH_DELTA = 3
     STRICT_TERMINAL_MATCH_DELTA = 1
 
-    def __init__(self, barcodes: List[str]):
+    def __init__(self, barcodes: list[str]):
         """
         Initialize Stereo-seq detector.
 
@@ -56,7 +55,7 @@ class StereoBarcodeDetector:
 
         self.min_score = 22
 
-    def find_barcode_umi_multiple(self, read_id: str, sequence: str) -> List[LinkerBarcodeDetectionResult]:
+    def find_barcode_umi_multiple(self, read_id: str, sequence: str) -> list[LinkerBarcodeDetectionResult]:
         """Find multiple barcodes in a single read."""
         read_result = []
         r = self._find_barcode_umi_fwd(read_id, sequence)
@@ -211,7 +210,7 @@ class SharedMemoryStereoBarcodeDetector(StereoBarcodeDetector):
 
     MIN_BARCODES_FOR_SHARED_MEM = 1000000
 
-    def __init__(self, barcodes: List[str]):
+    def __init__(self, barcodes: list[str]):
         super().__init__([])
         # Convert to 2-bit encoding first (memory efficient)
         bit_barcodes = batch_str_to_2bit_chunked(iter(barcodes), seq_len=self.BC_LENGTH)
@@ -264,7 +263,7 @@ class StereoSplittingBarcodeDetector:
     TERMINAL_MATCH_DELTA = 3
     STRICT_TERMINAL_MATCH_DELTA = 1
 
-    def __init__(self, barcodes: List[str]):
+    def __init__(self, barcodes: list[str]):
         """
         Initialize splitting detector.
 
@@ -500,7 +499,7 @@ class SharedMemoryStereoSplittingBarcodeDetector(StereoSplittingBarcodeDetector)
 
     MIN_BARCODES_FOR_SHARED_MEM = 1000000
 
-    def __init__(self, barcodes: List[str]):
+    def __init__(self, barcodes: list[str]):
         super().__init__([])
         # Convert to 2-bit encoding first (memory efficient)
         bit_barcodes = batch_str_to_2bit_chunked(iter(barcodes), seq_len=self.BC_LENGTH)
@@ -542,7 +541,7 @@ class SharedMemoryStereoSplittingBarcodeDetector(StereoSplittingBarcodeDetector)
 class SharedMemoryWrapper:
     """Generic wrapper to add shared memory support to any barcode detector."""
 
-    def __init__(self, barcode_detector_class, barcodes: List[str]):
+    def __init__(self, barcode_detector_class, barcodes: list[str]):
         """
         Initialize wrapper.
 

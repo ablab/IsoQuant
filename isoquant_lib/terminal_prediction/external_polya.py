@@ -13,7 +13,7 @@ scan still runs; where the two disagree, the external source wins (see `reconcil
 
 import logging
 from enum import Enum, unique
-from typing import Dict, Iterator, List, Optional, Tuple
+from typing import Iterator
 
 from isoquant_lib.terminal_prediction.polya_finder import PolyAInfo
 from isoquant_lib.utils.file_utils import open_text_read
@@ -44,9 +44,9 @@ class ExternalPolyA:
     """What the external source says about one read; hint is the transcript strand relative to the read."""
     __slots__ = ("status", "hint")
 
-    def __init__(self, status: ExternalPolyAStatus, hint: Optional[str] = None):
+    def __init__(self, status: ExternalPolyAStatus, hint: str | None = None):
         self.status: ExternalPolyAStatus = status
-        self.hint: Optional[str] = hint
+        self.hint: str | None = hint
 
     def __eq__(self, other) -> bool:
         return isinstance(other, ExternalPolyA) and self.status == other.status and self.hint == other.hint
@@ -62,7 +62,7 @@ PRESENT_FORWARD = ExternalPolyA(ExternalPolyAStatus.present, "+")
 PRESENT_REVERSE = ExternalPolyA(ExternalPolyAStatus.present, "-")
 NO_TAIL_FOUND = ExternalPolyA(ExternalPolyAStatus.no_tail)
 
-_FROM_TABLE_VALUE: Dict[str, ExternalPolyA] = {
+_FROM_TABLE_VALUE: dict[str, ExternalPolyA] = {
     NO_HINT: PRESENT_NO_HINT,
     "+": PRESENT_FORWARD,
     "-": PRESENT_REVERSE,
@@ -70,7 +70,7 @@ _FROM_TABLE_VALUE: Dict[str, ExternalPolyA] = {
 }
 
 
-def hint_from_strandedness(stranded: Optional[str]) -> Optional[str]:
+def hint_from_strandedness(stranded: str | None) -> str | None:
     """--stranded forward/reverse gives the transcript strand relative to the read for every read."""
     return {"forward": "+", "reverse": "-"}.get(stranded)
 
@@ -94,7 +94,7 @@ def external_polya_from_tag(alignment, tag: str, strand_tag: str = "TS") -> Exte
     return PRESENT_NO_HINT
 
 
-def resolve_external_strand(external: ExternalPolyA, mapped_strand: str) -> Optional[str]:
+def resolve_external_strand(external: ExternalPolyA, mapped_strand: str) -> str | None:
     """Genomic strand of the transcript, when the source gives the side of the tail."""
     if external.status != ExternalPolyAStatus.present or external.hint is None:
         return None
@@ -108,7 +108,7 @@ def has_any_polya(polya_info: PolyAInfo) -> bool:
             polya_info.internal_polya_pos != -1 or polya_info.internal_polyt_pos != -1)
 
 
-def has_polya_on_strand(polya_info: PolyAInfo, strand: Optional[str]) -> bool:
+def has_polya_on_strand(polya_info: PolyAInfo, strand: str | None) -> bool:
     """Whether a tail sits at the 3' read end of a transcript on the given genomic strand."""
     if strand == "+":
         return polya_info.external_polya_pos != -1 or polya_info.internal_polya_pos != -1
@@ -117,7 +117,7 @@ def has_polya_on_strand(polya_info: PolyAInfo, strand: Optional[str]) -> bool:
     return False
 
 
-def has_soft_clipped_polya_at_5_prime(polya_info: PolyAInfo, strand: Optional[str]) -> bool:
+def has_soft_clipped_polya_at_5_prime(polya_info: PolyAInfo, strand: str | None) -> bool:
     """Whether a tail outside the alignment sits at the 5' read end of a transcript on the given genomic strand,
     i.e. the read rather comes from the opposite strand."""
     if strand == "+":
@@ -127,7 +127,7 @@ def has_soft_clipped_polya_at_5_prime(polya_info: PolyAInfo, strand: Optional[st
     return False
 
 
-def reconcile_polya(polya_info: PolyAInfo, external_strand: Optional[str], external_no_tail: bool) -> None:
+def reconcile_polya(polya_info: PolyAInfo, external_strand: str | None, external_no_tail: bool) -> None:
     """Drop sequence-detected tails the external source contradicts.
 
     Runs before PolyAFixer, so a contradicted tail does not trim exons either.
@@ -146,8 +146,8 @@ def reconcile_polya(polya_info: PolyAInfo, external_strand: Optional[str], exter
         polya_info.internal_polya_pos = -1
 
 
-def add_artificial_polya_site(polya_info: PolyAInfo, read_exons: List[Tuple[int, int]],
-                              strand: Optional[str]) -> None:
+def add_artificial_polya_site(polya_info: PolyAInfo, read_exons: list[tuple[int, int]],
+                              strand: str | None) -> None:
     """Mark a tail at the read end of the given genomic strand, unless the sequence already found one there."""
     if has_polya_on_strand(polya_info, strand):
         return
@@ -157,7 +157,7 @@ def add_artificial_polya_site(polya_info: PolyAInfo, read_exons: List[Tuple[int,
         polya_info.external_polyt_pos = read_exons[0][0] - 1
 
 
-def remove_artificial_polya_site(polya_info: PolyAInfo, strand: Optional[str]) -> None:
+def remove_artificial_polya_site(polya_info: PolyAInfo, strand: str | None) -> None:
     """Undo add_artificial_polya_site for the given genomic strand (it marks only an end without a found tail)."""
     if strand == "+":
         polya_info.external_polya_pos = -1
@@ -165,7 +165,7 @@ def remove_artificial_polya_site(polya_info: PolyAInfo, strand: Optional[str]) -
         polya_info.external_polyt_pos = -1
 
 
-def _normalize_list_line(line: str) -> Optional[Tuple[str, str]]:
+def _normalize_list_line(line: str) -> tuple[str, str] | None:
     if not line.strip() or line.startswith("#"):
         return None
     columns = line.split()
@@ -173,7 +173,7 @@ def _normalize_list_line(line: str) -> Optional[Tuple[str, str]]:
     return columns[0], hint
 
 
-def read_flnc_header(line: str) -> Tuple[str, int, int, Optional[int]]:
+def read_flnc_header(line: str) -> tuple[str, int, int, int | None]:
     """Returns delimiter, read id, polyAlen and strand (if present) columns; raises ValueError for a non-flnc header."""
     delim = "," if "," in line else "\t"
     columns = [c.strip() for c in line.rstrip("\n").split(delim)]
@@ -190,7 +190,7 @@ def check_flnc_report(file_name: str) -> None:
         read_flnc_header(inf.readline())
 
 
-def _iterate_flnc(inf) -> Iterator[Tuple[str, str]]:
+def _iterate_flnc(inf) -> Iterator[tuple[str, str]]:
     delim, id_col, polya_col, strand_col = read_flnc_header(inf.readline())
     min_columns = max(id_col, polya_col, strand_col if strand_col is not None else 0) + 1
     for line in inf:
@@ -230,8 +230,8 @@ def normalize_polya_reads(src: str, source: str, dst: str) -> int:
     return count
 
 
-def load_polya_read_dict(file_name: str) -> Dict[str, ExternalPolyA]:
-    polya_dict: Dict[str, ExternalPolyA] = {}
+def load_polya_read_dict(file_name: str) -> dict[str, ExternalPolyA]:
+    polya_dict: dict[str, ExternalPolyA] = {}
     with open(file_name) as inf:
         for line in inf:
             columns = line.rstrip("\n").split("\t")

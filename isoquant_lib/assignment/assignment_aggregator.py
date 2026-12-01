@@ -6,7 +6,6 @@
 ############################################################################
 
 import logging
-from typing import Dict, Optional
 
 from isoquant_lib.utils.stats import EnumStats
 from isoquant_lib.quantification.long_read_counter import (
@@ -315,7 +314,7 @@ class ReadAssignmentAggregator:
                                              group_index=group_idx)
             self.global_counter.add_counter(grouped_tss_counter)
 
-    def _velocity_pool_type(self, grouping_pool_types: Dict[int, str]) -> Optional[str]:
+    def _velocity_pool_type(self, grouping_pool_types: dict[int, str]) -> str | None:
         # RNA velocity is per cell, so it runs on exactly one kind of grouping:
         # barcode_cell (--barcode2cellid) when given, otherwise per-barcode
         # grouping, whose groups are cells in single-cell modes. Spots
@@ -329,7 +328,7 @@ class ReadAssignmentAggregator:
             return 'barcode_cell'
         return 'barcode'
 
-    def _add_grouped_velocity_counter(self, sample, chr_id: Optional[str], group_idx: int,
+    def _add_grouped_velocity_counter(self, sample, chr_id: str | None, group_idx: int,
                                       strategy_name: str) -> None:
         # Each strategy writes to its own path -- otherwise grouped counters
         # would share one file and the merge stage would delete the per-chr

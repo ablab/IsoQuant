@@ -1,7 +1,7 @@
-# Weekly unit tests on the oldest supported Python (requires-python >= 3.8).
-# ubuntu-latest (26.04) has no Python 3.8 builds, so this pins ubuntu-24.04.
+# Weekly unit tests on the recommended Python (3.12); the main unit test workflow
+# runs on the oldest supported one (requires-python >= 3.10).
 
-name: Unit tests (Python 3.8)
+name: Unit tests (Python 3.12)
 
 on:
   workflow_dispatch:
@@ -14,14 +14,14 @@ permissions:
 jobs:
   build:
 
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
 
     steps:
     - uses: actions/checkout@v3
-    - name: Set up Python 3.8
+    - name: Set up Python 3.12
       uses: actions/setup-python@v3
       with:
-        python-version: "3.8"
+        python-version: "3.12"
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip

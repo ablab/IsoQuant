@@ -7,7 +7,7 @@
 import logging
 import sys
 from enum import unique, Enum
-from typing import Iterator, List
+from typing import Iterator
 from collections import defaultdict
 
 from isoquant_lib.utils.error_codes import IsoQuantExitCode
@@ -105,14 +105,14 @@ class MoleculeStructure:
     DUPL_DELIM = "/"
 
     def __init__(self, str_iterator):
-        self.ordered_elements: List[MoleculeElement] = []
+        self.ordered_elements: list[MoleculeElement] = []
         self.elements_to_concatenate = {}
         self.concatenated_elements_counts = {}
         self.duplicated_elements = {}
         self.duplicated_elements_counts = {}
         # Barcode/UMI element names identified by naming convention
-        self._barcode_elements: List[str] = []
-        self._umi_elements: List[str] = []
+        self._barcode_elements: list[str] = []
+        self._umi_elements: list[str] = []
 
         elements, element_properties = self._parse_element_properties(str_iterator)
 
@@ -256,12 +256,12 @@ class MoleculeStructure:
                 self._umi_elements.append(name)
 
     @property
-    def barcode_elements(self) -> List[str]:
+    def barcode_elements(self) -> list[str]:
         """Get list of barcode element names (identified by 'barcode' prefix)."""
         return self._barcode_elements
 
     @property
-    def umi_elements(self) -> List[str]:
+    def umi_elements(self) -> list[str]:
         """Get list of UMI element names (identified by 'umi' prefix)."""
         return self._umi_elements
 

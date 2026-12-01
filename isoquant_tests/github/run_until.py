@@ -29,14 +29,14 @@ import signal
 import subprocess
 import sys
 import time
-from typing import List, Optional, TextIO
+from typing import TextIO
 
 
 EXIT_STOPPED = 0
 EXIT_NOT_STOPPED = 3
 
 
-def parse_args(argv: List[str]) -> argparse.Namespace:
+def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--stop", required=True, help="kill the command when a line contains this text")
     parser.add_argument("--after", action="append", default=[],
@@ -57,7 +57,7 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
 
 
 class StopCondition:
-    def __init__(self, stop: str, after: List[str], occurrence: int) -> None:
+    def __init__(self, stop: str, after: list[str], occurrence: int) -> None:
         self.stop = stop
         self.pending_after = list(after)
         self.remaining = occurrence
@@ -104,7 +104,7 @@ def kill_group(process: subprocess.Popen, timeout: float = 30.0) -> None:
         print("[run_until] WARNING: processes of group %d are still alive" % pgid, file=sys.stderr)
 
 
-def run_until(command: List[str], condition: StopCondition, log: Optional[TextIO] = None) -> int:
+def run_until(command: list[str], condition: StopCondition, log: TextIO | None = None) -> int:
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                bufsize=1, start_new_session=True)
     stopped = False
@@ -137,7 +137,7 @@ def run_until(command: List[str], condition: StopCondition, log: Optional[TextIO
     return EXIT_NOT_STOPPED
 
 
-def main(argv: List[str]) -> int:
+def main(argv: list[str]) -> int:
     args = parse_args(argv)
     condition = StopCondition(args.stop, args.after, args.occurrence)
     if args.log:

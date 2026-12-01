@@ -11,7 +11,6 @@ Curio platform uses double barcodes split by a linker sequence.
 """
 
 import logging
-from typing import List
 
 from ..indexers import Array2BitKmerIndexer
 from ..indexers import KmerIndexer, ArrayKmerIndexer
@@ -42,7 +41,7 @@ class CurioBarcodeDetector:
     TERMINAL_MATCH_DELTA = 2
     STRICT_TERMINAL_MATCH_DELTA = 1
 
-    def __init__(self, barcode_list: List[str]):
+    def __init__(self, barcode_list: list[str]):
         """
         Initialize Curio barcode detector.
 
@@ -215,7 +214,7 @@ class CurioIlluminaDetector:
     TERMINAL_MATCH_DELTA = 1
     STRICT_TERMINAL_MATCH_DELTA = 0
 
-    def __init__(self, joint_barcode_list: List[str]):
+    def __init__(self, joint_barcode_list: list[str]):
         """
         Initialize Illumina Curio detector.
 

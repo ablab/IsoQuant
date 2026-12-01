@@ -6,7 +6,6 @@
 ############################################################################
 
 import logging
-from typing import Optional
 
 from isoquant_lib.common import get_read_blocks
 from isoquant_lib.terminal_prediction.external_polya import add_artificial_polya_site, reconcile_polya
@@ -119,7 +118,7 @@ class AlignmentInfo:
         self.cage_hits = cage_finder.find_cage_peak(self.alignment)
 
     def add_polya_info(self, polya_finder, polya_fixer,
-                       external_strand: Optional[str] = None, external_no_tail: bool = False):
+                       external_strand: str | None = None, external_no_tail: bool = False):
         # external_strand / external_no_tail: what --polya_trimmed tag:/list:/flnc: says about the read;
         # it overrides the sequence-based detection when the two disagree
         self.polya_info = polya_finder.detect_polya(self.alignment)
