@@ -33,7 +33,6 @@ from collections import namedtuple
 from io import StringIO
 from traceback import print_exc
 from concurrent.futures import ProcessPoolExecutor
-from typing import Optional, Tuple
 import concurrent.futures
 
 import pysam
@@ -502,7 +501,7 @@ def get_bam_files_from_samples(input_data) -> list:
     return [f for f in bam_files if os.path.isfile(f)]
 
 
-def run_fusion_detection_on_samples(fd, samples: list, checkpoints: Optional[CheckpointStore] = None) -> dict:
+def run_fusion_detection_on_samples(fd, samples: list, checkpoints: CheckpointStore | None = None) -> dict:
     """Run fusion detection per sample using a shared FusionDetector.
 
     The report is written alongside the other per-sample outputs as
@@ -1171,7 +1170,7 @@ def set_splice_correction_options(args):
     args.correct_microintron_retention = strategy.microintron_retention
 
 
-def parse_polya_trimmed(value: str) -> Tuple[PolyATrimmed, Optional[str], Optional[str]]:
+def parse_polya_trimmed(value: str) -> tuple[PolyATrimmed, str | None, str | None]:
     """Parse --polya_trimmed name[:value]; returns the mode, BAM tag and file. Raises ValueError."""
     name, sep, option_value = value.partition(":")
     if name not in PolyATrimmed.__members__:
