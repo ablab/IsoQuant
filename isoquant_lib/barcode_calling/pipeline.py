@@ -14,7 +14,6 @@ barcode windows, the second matches reads against the barcodes that pass selecti
 import concurrent.futures
 import logging
 from concurrent.futures import ProcessPoolExecutor
-from typing import Optional
 
 from ..common import setup_worker_logging, _get_log_params
 from ..utils.checkpoints import CheckpointStore, checkpoint_name, run_checkpoint_dir, run_stage
@@ -28,7 +27,7 @@ logger = logging.getLogger('IsoQuant')
 class BarcodeCallingArgs:
     def __init__(self, input, barcode_whitelist, mode, output, out_fasta, tmp_dir, threads,
                  molecule: str = None, whitelist_matching: bool = True, split_molecules: bool = False,
-                 barcode2barcode: Optional[str] = None):
+                 barcode2barcode: str | None = None):
         self.input = input  # Can be a single file (str) or list of files
         self.barcodes = barcode_whitelist
         self.mode = mode
