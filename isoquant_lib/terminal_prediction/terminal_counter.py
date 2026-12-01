@@ -18,7 +18,6 @@ trained offline with ``scripts/train_polya_tss_model.py``.
 
 import logging
 from pathlib import Path
-from typing import List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -123,7 +122,7 @@ class TerminalCounter(AbstractCounter):
         # intron-graph terminal vertices (set by flush()). The transcript id is
         # kept so a prediction is only applied to its own transcript's terminal
         # intron -- a gene block mixes several genes and both strands.
-        self.last_gene_predictions: List[Tuple[str, int]] = []
+        self.last_gene_predictions: list[tuple[str, int]] = []
 
     @property
     def model(self) -> XGBClassifier:
@@ -163,7 +162,7 @@ class TerminalCounter(AbstractCounter):
     def _passes_filter(self, read_assignment: ReadAssignment) -> bool:
         raise NotImplementedError
 
-    def _extract_position(self, read_assignment: ReadAssignment) -> Optional[int]:
+    def _extract_position(self, read_assignment: ReadAssignment) -> int | None:
         """Return the position of interest (genomic coordinate) or None."""
         raise NotImplementedError
 
@@ -173,7 +172,7 @@ class TerminalCounter(AbstractCounter):
 
     # -- accumulation ---------------------------------------------------------
 
-    def add_read_info(self, read_assignment: Optional[ReadAssignment] = None) -> None:
+    def add_read_info(self, read_assignment: ReadAssignment | None = None) -> None:
         if read_assignment is None:
             return
         if read_assignment.assignment_type not in _ACCEPTED_ASSIGNMENT_TYPES:
@@ -278,7 +277,7 @@ class TerminalCounter(AbstractCounter):
         else:
             self._write_ungrouped(result)
 
-    def _predict_rows(self) -> Optional[pd.DataFrame]:
+    def _predict_rows(self) -> pd.DataFrame | None:
         """Peak detection + XGBoost filter over the currently accumulated
         transcripts. Returns the per-peak prediction rows (genomic position,
         counts, Known/Novel flag) as a DataFrame, or None if there are none."""
@@ -507,7 +506,7 @@ class PolyACounter(TerminalCounter):
     def _passes_filter(self, read_assignment: ReadAssignment) -> bool:
         return bool(read_assignment.polyA_found and read_assignment.polya_info)
 
-    def _extract_position(self, read_assignment: ReadAssignment) -> Optional[int]:
+    def _extract_position(self, read_assignment: ReadAssignment) -> int | None:
         info = read_assignment.polya_info
         if read_assignment.strand == '+' and info.external_polya_pos != -1:
             return info.external_polya_pos
@@ -536,7 +535,7 @@ class TSSCounter(TerminalCounter):
     def _passes_filter(self, read_assignment: ReadAssignment) -> bool:
         return read_assignment.strand in ('+', '-')
 
-    def _extract_position(self, read_assignment: ReadAssignment) -> Optional[int]:
+    def _extract_position(self, read_assignment: ReadAssignment) -> int | None:
         exons = read_assignment.corrected_exons
         if not exons:
             return None
