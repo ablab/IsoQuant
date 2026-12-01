@@ -16,7 +16,7 @@ detection in particular reads breakpoints from the SA tag and from terminal soft
 import logging
 import os
 import shutil
-from typing import Dict, Iterable, Iterator, List, Optional, Set, Tuple
+from typing import Iterable, Iterator
 
 import pysam
 
@@ -29,7 +29,7 @@ GENE_TAG = "GX"
 TRANSCRIPT_TAG = "TX"
 
 # read_id -> (barcode, umi, gene, transcript); any element may be None
-ReadTags = Dict[str, Tuple[Optional[str], Optional[str], Optional[str], Optional[str]]]
+ReadTags = dict[str, tuple[str | None, str | None, str | None, str | None]]
 
 # Stand-ins for "nothing here" in the tables these tags are read from: "*" for a barcode or
 # UMI that was not called, "." for a feature this code left unset, and the literal "None" that
@@ -54,7 +54,7 @@ def index_bam(bam_file: str, threads: int = 1) -> None:
             logger.error("Failed to create CSI index: %s" % csi_err)
 
 
-def _merge_in_rounds(output_bam: str, fragments: List[str], threads: int) -> List[str]:
+def _merge_in_rounds(output_bam: str, fragments: list[str], threads: int) -> list[str]:
     """Merge fragments into output_bam, in rounds when there are too many for one call.
 
     samtools opens every input at once and gives up a little above a thousand handles, which a
@@ -83,7 +83,7 @@ def _merge_in_rounds(output_bam: str, fragments: List[str], threads: int) -> Lis
 
 
 def merge_bam_files(output_bam: str, input_bams: Iterable[str], threads: int = 1,
-                    remove_fragments: bool = True) -> Optional[str]:
+                    remove_fragments: bool = True) -> str | None:
     """Merge per-chromosome BAM fragments into one indexed BAM.
 
     The fragments share their header (each is written from the same template) and cover
@@ -108,7 +108,7 @@ def merge_bam_files(output_bam: str, input_bams: Iterable[str], threads: int = 1
     return output_bam
 
 
-def references_with_alignments(input_bams: Iterable[str]) -> List[str]:
+def references_with_alignments(input_bams: Iterable[str]) -> list[str]:
     """Every reference that actually carries alignments, across all input BAMs.
 
     A tagged BAM is meant to be a copy of the input, so it has to cover references IsoQuant
@@ -146,7 +146,7 @@ def load_survivor_tags(survivors_file: str) -> ReadTags:
     return read_tags
 
 
-def load_barcode_umi_tags(barcode_table: str, read_ids: Optional[Set[str]] = None) -> ReadTags:
+def load_barcode_umi_tags(barcode_table: str, read_ids: set[str] | None = None) -> ReadTags:
     """Read a barcode table into read_id -> (barcode, umi, None, None).
 
     read_ids restricts the result to those reads, so the whole-sample table can be scanned for
@@ -179,7 +179,7 @@ def unplaced_reads(inf: pysam.AlignmentFile) -> Iterator[pysam.AlignedSegment]:
             if read.is_unmapped and read.reference_id == -1)
 
 
-def collect_unmapped_read_ids(input_bams: Iterable[str]) -> Set[str]:
+def collect_unmapped_read_ids(input_bams: Iterable[str]) -> set[str]:
     """Ids of the unplaced reads, so their tags can be looked up before they are copied."""
     read_ids = set()
     for bam_file in input_bams:
@@ -224,7 +224,7 @@ def write_tagged_chromosome_bam(input_bams: Iterable[str], output_bam: str, chr_
 
 
 def write_unmapped_bam(input_bams: Iterable[str], output_bam: str,
-                       read_tags: Optional[ReadTags] = None,
+                       read_tags: ReadTags | None = None,
                        barcode_tag: str = "CB", umi_tag: str = "UB") -> int:
     """Copy unmapped reads, which fetch() by chromosome never returns.
 
