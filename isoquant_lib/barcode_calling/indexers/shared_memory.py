@@ -17,7 +17,6 @@ import math
 import numpy
 from collections import defaultdict
 from multiprocessing import shared_memory
-from typing import List, Tuple
 from ..common import bit_to_str, str_to_2bit
 
 logger = logging.getLogger('IsoQuant')
@@ -285,7 +284,7 @@ class SharedMemoryArray2BitKmerIndexer:
         return len(self.known_bin_seq) == 0
 
     def get_occurrences(self, sequence: str, max_hits: int = 0, min_kmers: int = 1,
-                        hits_delta: int = 1, ignore_equal: bool = False) -> List[Tuple[str, int, List[int]]]:
+                        hits_delta: int = 1, ignore_equal: bool = False) -> list[tuple[str, int, list[int]]]:
         """
         Find indexed sequences with shared k-mers.
 
