@@ -15,7 +15,6 @@ import gzip
 import logging
 import sys
 from collections import Counter
-from typing import Dict, Tuple
 
 logger = logging.getLogger('AllinfoQA')
 
@@ -41,7 +40,7 @@ def parse_args():
     return parser.parse_args()
 
 
-def load_tsv_config(filepath: str) -> Dict[str, str]:
+def load_tsv_config(filepath: str) -> dict[str, str]:
     config = {}
     with open(filepath) as f:
         for line in f:
@@ -53,7 +52,7 @@ def load_tsv_config(filepath: str) -> Dict[str, str]:
     return config
 
 
-def compute_allinfo_stats(allinfo_path: str) -> Tuple[Dict[str, int], int]:
+def compute_allinfo_stats(allinfo_path: str) -> tuple[dict[str, int], int]:
     """Parse allinfo file and compute statistics.
 
     Returns:
@@ -106,8 +105,8 @@ def compute_allinfo_stats(allinfo_path: str) -> Tuple[Dict[str, int], int]:
     return stats, duplicate_triplets
 
 
-def cross_validate(computed_stats: Dict[str, int],
-                   stats_tsv: Dict[str, str]) -> bool:
+def cross_validate(computed_stats: dict[str, int],
+                   stats_tsv: dict[str, str]) -> bool:
     """Cross-validate computed allinfo stats against stats.tsv values.
 
     Returns True if all checks pass.
