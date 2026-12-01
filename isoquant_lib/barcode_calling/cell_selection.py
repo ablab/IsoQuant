@@ -18,7 +18,7 @@ import math
 import sys
 from collections import defaultdict
 from statistics import mean
-from typing import Dict, Iterable, List, Optional, Sequence, Set, Union
+from typing import Iterable, Sequence
 
 import numpy
 
@@ -79,8 +79,8 @@ class CellBarcodeSelector:
 
     def __init__(self, barcode_length: int = 16):
         self.barcode_length: int = barcode_length
-        self.counts: Dict[str, int] = defaultdict(int)
-        self.centers: List[str] = []
+        self.counts: dict[str, int] = defaultdict(int)
+        self.centers: list[str] = []
         self.malformed_count: int = 0
 
     def add_barcode(self, barcode: str) -> bool:
@@ -97,19 +97,19 @@ class CellBarcodeSelector:
         for barcode in barcodes:
             self.add_barcode(barcode)
 
-    def merge_counts(self, counts: Dict[str, int], malformed: int = 0) -> None:
+    def merge_counts(self, counts: dict[str, int], malformed: int = 0) -> None:
         """Merge a partial count table, e.g. produced by another process."""
         for barcode, count in counts.items():
             self.counts[barcode] += count
         self.malformed_count += malformed
 
-    def sorted_barcodes(self) -> List[str]:
+    def sorted_barcodes(self) -> list[str]:
         """Distinct extracted barcodes, most frequent first."""
         return sorted(self.counts, key=lambda bc: (self.counts[bc], bc), reverse=True)
 
-    def select(self, n_cells: Optional[int] = None,
-               whitelist: Optional[Set[str]] = None,
-               interval: int = 25) -> List[str]:
+    def select(self, n_cells: int | None = None,
+               whitelist: set[str] | None = None,
+               interval: int = 25) -> list[str]:
         """Pick the barcodes that represent actually sequenced cells."""
         by_count = self.sorted_barcodes()
         # restrict to the pool first: an abundant non-whitelisted barcode would otherwise
@@ -132,7 +132,7 @@ class CellBarcodeSelector:
         logger.info("Selecting up to %d cell barcodes out of %d candidates, minimal read count %.1f" %
                     (upper, len(candidates), cutoff))
 
-        centers: List[str] = []
+        centers: list[str] = []
         i = 0
         while i < len(candidates) and self.counts[candidates[i]] > cutoff and len(centers) < upper:
             centers.append(candidates[i])
@@ -151,7 +151,7 @@ class CellBarcodeSelector:
         self.centers = centers
         return centers
 
-    def stats(self) -> Dict[str, int]:
+    def stats(self) -> dict[str, int]:
         reads_in_cells = sum(self.counts[bc] for bc in self.centers)
         return {
             "Distinct barcodes extracted": len(self.counts),
@@ -161,11 +161,11 @@ class CellBarcodeSelector:
         }
 
 
-def load_whitelist(barcode_whitelist: Optional[List[str]]) -> Optional[Set[str]]:
+def load_whitelist(barcode_whitelist: list[str] | None) -> set[str] | None:
     """Load the candidate pool cell barcodes are selected from, if one was supplied."""
     if not barcode_whitelist or barcode_whitelist == [AUTO]:
         return None
-    whitelist: Set[str] = set()
+    whitelist: set[str] = set()
     for file_name in barcode_whitelist:
         whitelist.update(load_barcodes(file_name))
     logger.info("Loaded %d whitelisted barcodes to select cell barcodes from" % len(whitelist))
@@ -173,10 +173,10 @@ def load_whitelist(barcode_whitelist: Optional[List[str]]) -> Optional[Set[str]]
 
 
 def select_cell_barcodes(selector: "CellBarcodeSelector", output_file: str,
-                         barcode_whitelist: Optional[List[str]],
-                         n_cells: Union[int, str, None] = AUTO,
+                         barcode_whitelist: list[str] | None,
+                         n_cells: int | str | None = AUTO,
                          n_cells_interval: int = 25,
-                         stats_file: Optional[str] = None) -> str:
+                         stats_file: str | None = None) -> str:
     """Pick the cell barcodes out of a filled count table and write them to output_file."""
     logger.info("Detecting cell barcodes from extracted barcode counts")
     if not selector.counts:
