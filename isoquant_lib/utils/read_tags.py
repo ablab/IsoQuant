@@ -14,7 +14,7 @@ that refer to header lines (`RG`, `PG`), since the header of the unaligned file 
 
 import gzip
 import re
-from typing import IO, Iterable, List, Optional, Set, Tuple
+from typing import IO, Iterable
 
 import pysam
 
@@ -36,7 +36,7 @@ _SAM_TAG_RE = re.compile(r"[A-Za-z][A-Za-z0-9]:(?:%s)" %
                          "|".join("%s:(?:%s)" % (t, p) for t, p in _TAG_VALUE_PATTERNS.items()))
 
 
-def tags_from_comment(comment: str) -> Optional[Set[str]]:
+def tags_from_comment(comment: str) -> set[str] | None:
     """Tag names in a read header comment; None when the comment is not entirely tab-separated SAM tags."""
     tags = set()
     if not comment:
@@ -48,13 +48,13 @@ def tags_from_comment(comment: str) -> Optional[Set[str]]:
     return tags
 
 
-def split_header(header_line: str) -> Tuple[str, str]:
+def split_header(header_line: str) -> tuple[str, str]:
     """Read name and comment of a FASTA/FASTQ header line."""
     parts = re.split(r"[ \t]", header_line[1:].rstrip("\r\n"), maxsplit=1)
     return parts[0], parts[1].lstrip(" \t") if len(parts) > 1 else ""
 
 
-def tags_to_keep(tags: Iterable[str]) -> List[str]:
+def tags_to_keep(tags: Iterable[str]) -> list[str]:
     return sorted(t for t in tags if t not in MINIMAP2_TAGS and t not in HEADER_BOUND_TAGS)
 
 
@@ -94,10 +94,10 @@ def is_fasta(path: str) -> bool:
         return handle.read(1) == ">"
 
 
-def fastx_tags_to_keep(path: str, sample_size: int = TAG_SAMPLE_SIZE) -> List[str]:
+def fastx_tags_to_keep(path: str, sample_size: int = TAG_SAMPLE_SIZE) -> list[str]:
     """Tags to carry over from a FASTA/FASTQ file; empty when the first reads have no SAM-tag comments,
     or when any of them has a comment that is not made of SAM tags."""
-    found: Set[str] = set()
+    found: set[str] = set()
     with _open_fastx(path) as handle:
         for header in _fastx_headers(handle, sample_size):
             tags = tags_from_comment(split_header(header)[1])
@@ -107,9 +107,9 @@ def fastx_tags_to_keep(path: str, sample_size: int = TAG_SAMPLE_SIZE) -> List[st
     return tags_to_keep(found)
 
 
-def bam_tags_to_keep(path: str, sample_size: int = TAG_SAMPLE_SIZE) -> List[str]:
+def bam_tags_to_keep(path: str, sample_size: int = TAG_SAMPLE_SIZE) -> list[str]:
     """Tags to carry over from an unaligned BAM, collected from its first reads."""
-    found: Set[str] = set()
+    found: set[str] = set()
     # unaligned BAMs have no index, which htslib would report as an error on opening
     verbosity = pysam.set_verbosity(0)
     try:
@@ -123,7 +123,7 @@ def bam_tags_to_keep(path: str, sample_size: int = TAG_SAMPLE_SIZE) -> List[str]
     return tags_to_keep(found)
 
 
-def count_tagged_alignments(path: str, tag: str, sample_size: int = TAG_SAMPLE_SIZE) -> Tuple[int, int]:
+def count_tagged_alignments(path: str, tag: str, sample_size: int = TAG_SAMPLE_SIZE) -> tuple[int, int]:
     """Number of primary mapped alignments among the first sample_size that carry the tag, and how many were checked."""
     checked = 0
     tagged = 0
