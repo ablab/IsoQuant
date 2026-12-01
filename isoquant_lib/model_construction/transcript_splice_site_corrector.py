@@ -26,7 +26,6 @@
 
 import logging
 from dataclasses import dataclass, field
-from typing import Dict, List, Tuple
 
 from isoquant_lib.common import CANONICAL_FWD_SITES, CANONICAL_REV_SITES
 
@@ -39,19 +38,19 @@ class SpliceSiteCase:
     histogram of per-read deleted-base counts in the adjacent window, and the
     resolved most common deletion shift (filled by correct_splice_site_errors)."""
     location_is_end: bool
-    deletions: Dict[int, int] = field(default_factory=dict)
+    deletions: dict[int, int] = field(default_factory=dict)
     most_common_del: int = -1
 
 
 # --- Tunable constants ---------------------------------------------------------
 # Accepted absolute deletion shifts (in bp) considered real splice-site errors.
-ACCEPTED_DEL_CASES: Tuple[int, ...] = (3, 4, 5, 6)
+ACCEPTED_DEL_CASES: tuple[int, ...] = (3, 4, 5, 6)
 # Number of reference bases inspected next to each splice site.
 WINDOW_SIZE: int = 8
 # Minimum number of reads spanning a splice site before it is considered.
 MIN_N_OF_ALIGNED_READS: int = 5
 
-SUPPORTED_STRANDS: Tuple[str, ...] = ('+', '-')
+SUPPORTED_STRANDS: tuple[str, ...] = ('+', '-')
 
 # A deletion can only affect a splice-site window if it lies within roughly a
 # window plus the largest accepted shift of a read exon boundary; deletions
@@ -72,10 +71,10 @@ _REV_LEFT_SITES: frozenset = frozenset(donor for donor, _ in CANONICAL_REV_SITES
 _REV_RIGHT_SITES: frozenset = frozenset(acceptor for _, acceptor in CANONICAL_REV_SITES)
 
 
-def extract_relevant_deletions(cigartuples: List[Tuple[int, int]],
+def extract_relevant_deletions(cigartuples: list[tuple[int, int]],
                                ref_start: int,
-                               exons: List[Tuple[int, int]],
-                               margin: int = BOUNDARY_MARGIN) -> List[Tuple[int, int]]:
+                               exons: list[tuple[int, int]],
+                               margin: int = BOUNDARY_MARGIN) -> list[tuple[int, int]]:
     """Return the boundary-proximal deletions of an alignment as (ref_pos, length)
     pairs (1-based reference coordinates of the first deleted base).
 
@@ -86,7 +85,7 @@ def extract_relevant_deletions(cigartuples: List[Tuple[int, int]],
     if not cigartuples or not exons:
         return []
     boundaries = [b for exon in exons for b in exon]
-    deletions: List[Tuple[int, int]] = []
+    deletions: list[tuple[int, int]] = []
     ref_pos = ref_start
     for op, length in cigartuples:
         if op == _BAM_CDEL:
@@ -102,12 +101,12 @@ def extract_relevant_deletions(cigartuples: List[Tuple[int, int]],
 
 def extract_splice_site_locations_within_aligned_read(read_start: int,
                                                       read_end: int,
-                                                      exons: List[Tuple[int, int]]
-                                                      ) -> List[Tuple[int, bool]]:
+                                                      exons: list[tuple[int, int]]
+                                                      ) -> list[tuple[int, bool]]:
     """Return (location, location_is_end) for every exon boundary that falls
     within [read_start, read_end]. A read may start/end in the middle of an exon,
     so both boundaries of each exon are tested independently."""
-    matching_locations: List[Tuple[int, bool]] = []
+    matching_locations: list[tuple[int, bool]] = []
     for exon_start, exon_end in exons:
         if read_start <= exon_start <= read_end:
             matching_locations.append((exon_start, False))
@@ -118,7 +117,7 @@ def extract_splice_site_locations_within_aligned_read(read_start: int,
     return matching_locations
 
 
-def _deleted_bases_in_window(deletions: List[Tuple[int, int]], low: int, high: int) -> int:
+def _deleted_bases_in_window(deletions: list[tuple[int, int]], low: int, high: int) -> int:
     """Number of deleted reference bases within the inclusive window [low, high]."""
     total = 0
     for del_start, del_len in deletions:
@@ -131,9 +130,9 @@ def _deleted_bases_in_window(deletions: List[Tuple[int, int]], low: int, high: i
 
 def count_deletions_for_splice_site_locations(read_start: int,
                                               read_end: int,
-                                              deletions: List[Tuple[int, int]],
-                                              exons: List[Tuple[int, int]],
-                                              splice_site_cases: Dict[int, "SpliceSiteCase"],
+                                              deletions: list[tuple[int, int]],
+                                              exons: list[tuple[int, int]],
+                                              splice_site_cases: dict[int, "SpliceSiteCase"],
                                               window_size: int = WINDOW_SIZE) -> None:
     """Accumulate, per splice site, a histogram of the number of deleted bases a
     single read carries in the window next to that boundary."""
@@ -153,7 +152,7 @@ def count_deletions_for_splice_site_locations(read_start: int,
         deletion_counts[count_of_deletions] = deletion_counts.get(count_of_deletions, 0) + 1
 
 
-def compute_most_common_case_of_deletions(deletions: Dict[int, int], location_is_end: bool) -> int:
+def compute_most_common_case_of_deletions(deletions: dict[int, int], location_is_end: bool) -> int:
     """Return the single most common deletion count, signed by direction (negative
     for exon ends, positive for exon starts). Returns -1 when there is no unique
     mode."""
@@ -195,16 +194,16 @@ def _corrected_site_is_canonical(chr_record,
     return site in valid
 
 
-def correct_splice_site_errors(splice_site_cases: Dict[int, "SpliceSiteCase"],
+def correct_splice_site_errors(splice_site_cases: dict[int, "SpliceSiteCase"],
                                chr_record,
                                strand: str,
                                min_n_of_aligned_reads: int = MIN_N_OF_ALIGNED_READS,
-                               accepted_del_cases: Tuple[int, ...] = ACCEPTED_DEL_CASES
-                               ) -> List[int]:
+                               accepted_del_cases: tuple[int, ...] = ACCEPTED_DEL_CASES
+                               ) -> list[int]:
     """Return the splice-site locations whose most common deletion shift is an
     accepted size and lands on a canonical motif. As a side effect fills in
     ``most_common_del`` for each qualifying case (used when rebuilding exons)."""
-    locations_with_errors: List[int] = []
+    locations_with_errors: list[int] = []
     for splice_site_location, splice_site_data in splice_site_cases.items():
         if sum(splice_site_data.deletions.values()) < min_n_of_aligned_reads:
             continue
@@ -222,12 +221,12 @@ def correct_splice_site_errors(splice_site_cases: Dict[int, "SpliceSiteCase"],
     return locations_with_errors
 
 
-def generate_updated_exon_list(splice_site_cases: Dict[int, "SpliceSiteCase"],
-                               locations_with_errors: List[int],
-                               exons: List[Tuple[int, int]]) -> List[Tuple[int, int]]:
+def generate_updated_exon_list(splice_site_cases: dict[int, "SpliceSiteCase"],
+                               locations_with_errors: list[int],
+                               exons: list[tuple[int, int]]) -> list[tuple[int, int]]:
     """Rebuild the exon list applying the corrections in ``locations_with_errors``."""
     corrections = set(locations_with_errors)
-    updated_exons: List[Tuple[int, int]] = []
+    updated_exons: list[tuple[int, int]] = []
     for exon_start, exon_end in exons:
         if exon_start in corrections:
             exon_start = exon_start + splice_site_cases[exon_start].most_common_del
