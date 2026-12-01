@@ -12,7 +12,6 @@
 
 import copy
 import logging
-from typing import List
 
 from ..gene_info import GeneInfo, TranscriptModelType
 from ..assignment.isoform_assignment import (
@@ -39,7 +38,7 @@ class ModelReadCounter:
         self.string_pools = ctx.string_pools
         self.transcript_counter = transcript_counter
         self.gene_counter = gene_counter
-        self.model_read_assignments: List[ReadAssignment] = []
+        self.model_read_assignments: list[ReadAssignment] = []
 
     def _single_model_assigner(self, model, cache):
         # Cache one (assigner, profile_constructor) per model over a single-isoform
