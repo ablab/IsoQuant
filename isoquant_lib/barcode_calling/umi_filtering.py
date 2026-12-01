@@ -14,7 +14,6 @@
 import pysam
 import sys
 from collections import defaultdict
-from typing import Dict, List, Tuple, Set, Optional
 import logging
 import editdistance
 import gffutils
@@ -33,7 +32,7 @@ UNTRUSTED_UMI_KEY = "None"
 UNTRUSTED_UMIS = frozenset((None, "None", BarcodeDetectionResult.NOSEQ, ".", ""))
 
 
-def is_untrusted_umi(umi: Optional[str]) -> bool:
+def is_untrusted_umi(umi: str | None) -> bool:
     """
     Check whether a UMI is missing or was not reliably detected.
 
@@ -164,15 +163,15 @@ class UMIFilter:
         self.only_spliced_reads = only_spliced_reads
         self.output_read_tags = output_read_tags
 
-        self.selected_reads: Set[str] = set()
-        self.stats: Dict[str, int] = defaultdict(int)
-        self.unique_gene_barcode: Set[Tuple[str, str]] = set()
+        self.selected_reads: set[str] = set()
+        self.stats: dict[str, int] = defaultdict(int)
+        self.unique_gene_barcode: set[tuple[str, str]] = set()
         self.total_assignments = 0
-        self.duplicated_molecule_counts: Dict[int, int] = defaultdict(int)
+        self.duplicated_molecule_counts: dict[int, int] = defaultdict(int)
 
         self.umi_len_dif_func = (lambda x: 0) if self.umi_length == 0 else (lambda x: -abs(self.umi_length - x))
 
-    def _find_similar_umi(self, umi: str, trusted_umi_list: List[str]) -> Optional[str]:
+    def _find_similar_umi(self, umi: str, trusted_umi_list: list[str]) -> str | None:
         """
         Find similar UMI in trusted list within edit distance threshold.
 
@@ -214,7 +213,7 @@ class UMIFilter:
 
         return similar_umi
 
-    def _construct_umi_dict(self, molecule_list: List[ReadAssignment]) -> Dict[str, List[ReadAssignment]]:
+    def _construct_umi_dict(self, molecule_list: list[ReadAssignment]) -> dict[str, list[ReadAssignment]]:
         """
         Group molecules by UMI, clustering similar UMIs.
 
@@ -228,7 +227,7 @@ class UMIFilter:
             Dict mapping representative UMI to list of reads
         """
         # Count reads per UMI
-        umi_counter: Dict[str, Set[str]] = defaultdict(set)
+        umi_counter: dict[str, set[str]] = defaultdict(set)
         for m in molecule_list:
             umi_counter[m.umi].add(m.read_id)
 
@@ -244,8 +243,8 @@ class UMIFilter:
         # This ensures reads with same UMI are processed consecutively
         molecule_list = sorted(molecule_list, key=lambda ml: umi_sorting_keys[ml.umi], reverse=True)
 
-        umi_dict: Dict[str, List[ReadAssignment]] = defaultdict(list)
-        trusted_umi_list: List[str] = []
+        umi_dict: dict[str, list[ReadAssignment]] = defaultdict(list)
+        trusted_umi_list: list[str] = []
 
         for m in molecule_list:
             if is_untrusted_umi(m.umi):
@@ -264,7 +263,7 @@ class UMIFilter:
 
         return umi_dict
 
-    def _process_duplicates(self, molecule_list: List[ReadAssignment]) -> List[ReadAssignment]:
+    def _process_duplicates(self, molecule_list: list[ReadAssignment]) -> list[ReadAssignment]:
         """
         Process PCR/RT duplicates for a gene-barcode pair.
 
@@ -349,7 +348,7 @@ class UMIFilter:
         # With multiple UMIs, ignore untrusted ones
         return [x[0] for x in filter(lambda x: x[1] != UNTRUSTED_UMI_KEY, resulting_reads)]
 
-    def _process_gene(self, gene_dict: Dict[str, List[ReadAssignment]]):
+    def _process_gene(self, gene_dict: dict[str, list[ReadAssignment]]):
         """
         Process all barcodes for a gene.
 
@@ -381,8 +380,8 @@ class UMIFilter:
                           gene_id,
                           transcript_id])
 
-    def _process_chunk(self, gene_barcode_dict: Dict[str, Dict[str, List[ReadAssignment]]],
-                       allinfo_outf, read_ids_outf=None) -> Tuple[int, int]:
+    def _process_chunk(self, gene_barcode_dict: dict[str, dict[str, list[ReadAssignment]]],
+                       allinfo_outf, read_ids_outf=None) -> tuple[int, int]:
         """
         Process a chunk of reads grouped by gene and barcode.
 
@@ -456,10 +455,10 @@ class UMIFilter:
             if unique and spliced:
                 self.stats["Uniquely assigned and spliced and barcoded"] += 1
 
-    def process_single_chr(self, chr_id: str, saves_prefix: str, transcript_type_dict: Dict[str, Tuple[str, int]],
-                           barcode_feature_table: Dict[str, str],
-                           all_info_file_name: str, filtered_reads_file_name: Optional[str],
-                           stats_output_file_name: str, string_pools=None) -> Tuple[str, str]:
+    def process_single_chr(self, chr_id: str, saves_prefix: str, transcript_type_dict: dict[str, tuple[str, int]],
+                           barcode_feature_table: dict[str, str],
+                           all_info_file_name: str, filtered_reads_file_name: str | None,
+                           stats_output_file_name: str, string_pools=None) -> tuple[str, str]:
         """
         Process UMI filtering for a single chromosome.
 
@@ -483,7 +482,7 @@ class UMIFilter:
 
             loader = create_merging_assignment_loader(chr_id, saves_prefix, string_pools=string_pools)
             while loader.has_next():
-                gene_barcode_dict: Dict[str, Dict[str, List[ReadAssignment]]] = defaultdict(lambda: defaultdict(list))
+                gene_barcode_dict: dict[str, dict[str, list[ReadAssignment]]] = defaultdict(lambda: defaultdict(list))
                 _, assignment_storage = loader.get_next()
                 logger.debug("Processing %d reads" % len(assignment_storage))
 
@@ -596,7 +595,7 @@ class UMIFilter:
         return all_info_file_name, stats_output_file_name
 
 
-def filter_bam(in_file_name: str, out_file_name: str, read_set: Set[str]):
+def filter_bam(in_file_name: str, out_file_name: str, read_set: set[str]):
     """
     Filter BAM file to keep only reads in the provided set.
 
@@ -629,7 +628,7 @@ def filter_bam(in_file_name: str, out_file_name: str, read_set: Set[str]):
     pysam.index(out_file_name)
 
 
-def create_transcript_info_dict(genedb: str, chr_ids: Optional[List[str]] = None) -> Dict[str, Tuple[str, int]]:
+def create_transcript_info_dict(genedb: str, chr_ids: list[str] | None = None) -> dict[str, tuple[str, int]]:
     """
     Create dictionary of transcript types and polyA sites from gene database.
 
