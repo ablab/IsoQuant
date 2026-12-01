@@ -1,5 +1,4 @@
 import logging
-from typing import List, Optional
 
 logger = logging.getLogger('IsoQuant')
 
@@ -57,7 +56,7 @@ class FusionMetadata:
         meta["consensus_bp"] = consensus_bp
         return meta
 
-    def _compute_biotypes(self, meta: dict, left_gene: Optional[str], right_gene: Optional[str],
+    def _compute_biotypes(self, meta: dict, left_gene: str | None, right_gene: str | None,
                           left_chr: str, left_pos: int, right_chr: str, right_pos: int) -> None:
         """Compute biotypes for the assigned genes."""
         detector = self.detector
@@ -76,8 +75,8 @@ class FusionMetadata:
         )
 
     def _update_fusion_key_mappings(self, original_key: str,
-                                    final_left_gene: Optional[str],
-                                    final_right_gene: Optional[str],
+                                    final_left_gene: str | None,
+                                    final_right_gene: str | None,
                                     meta: dict) -> str:
         """Update fusion_key mappings if gene names changed during re-assignment."""
         detector = self.detector
@@ -129,8 +128,8 @@ class FusionMetadata:
         meta["left_gene"] = left_gene
         meta["right_gene"] = right_gene
         read_scores = self.detector.fusion_read_scores.get(fusion_key, {})
-        left_scores: List[float] = []
-        right_scores: List[float] = []
+        left_scores: list[float] = []
+        right_scores: list[float] = []
         for read_name in meta["supporting_reads"]:
             if read_name in read_scores:
                 left_score, right_score = read_scores[read_name]
