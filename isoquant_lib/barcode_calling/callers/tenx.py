@@ -11,7 +11,6 @@ Supports 10x Genomics v3 single-cell and Visium HD spatial platforms.
 """
 
 import logging
-from typing import List, Optional, Tuple
 
 from .. import ArrayKmerIndexer, Array2BitKmerIndexer
 from ..indexers import KmerIndexer
@@ -49,7 +48,7 @@ class TenXBarcodeDetector:
     # Maximum plausible distance between the R1 end and polyT: R1...BC(16)...UMI(12)...polyT
     MAX_R1_POLYT_DISTANCE = 50
 
-    def __init__(self, barcode_list: Optional[List[str]], whitelist_matching: bool = True):
+    def __init__(self, barcode_list: list[str] | None, whitelist_matching: bool = True):
         """
         Initialize 10x detector.
 
@@ -322,7 +321,7 @@ class TenXv2BarcodeDetector(TenXBarcodeDetector):
     """TenX v2 barcode detector."""
     UMI_LEN = 10
 
-    def __init__(self, barcode_list: Optional[List[str]], whitelist_matching: bool = True):
+    def __init__(self, barcode_list: list[str] | None, whitelist_matching: bool = True):
         """Initialize TenX v2 detector."""
         super().__init__(barcode_list, whitelist_matching)
 
@@ -349,7 +348,7 @@ class VisiumHDBarcodeDetector:
     # extra bases on each side of the BC2 window and before the BC1 window (spot mapping only)
     SPOT_WINDOW_MARGIN = 3
 
-    def __init__(self, barcode_pair_list: List[List[str]], spot_mapping: Optional[SpotMapping] = None):
+    def __init__(self, barcode_pair_list: list[list[str]], spot_mapping: SpotMapping | None = None):
         """
         Initialize Visium HD detector.
 
@@ -377,7 +376,7 @@ class VisiumHDBarcodeDetector:
         logger.debug("Min score set to %d" % self.min_score)
 
     def _match_part(self, indexer: ArrayKmerIndexer, window: str,
-                    expected_offset: int = 0) -> Tuple[Optional[str], int, int, int, List[str]]:
+                    expected_offset: int = 0) -> tuple[str | None, int, int, int, list[str]]:
         """Match one barcode part in window: (barcode, score, start, end, tied barcodes).
 
         barcode is None when nothing matches well enough or the best candidates tie. With a spot
@@ -397,8 +396,8 @@ class VisiumHDBarcodeDetector:
         start, end = positions.pop() if len(positions) == 1 else (expected_offset, expected_offset)
         return None, tie_score, start, end, [tie_barcode for tie_barcode, _, _ in ties]
 
-    def _resolve_barcode(self, barcode1: Optional[str], ties1: List[str],
-                         barcode2: Optional[str], ties2: List[str]) -> Optional[str]:
+    def _resolve_barcode(self, barcode1: str | None, ties1: list[str],
+                         barcode2: str | None, ties2: list[str]) -> str | None:
         """PART1|PART2, or with a spot mapping the spot shared by all candidate pairs."""
         if self.spot_mapping is None:
             if barcode1 is None or barcode2 is None:
@@ -499,7 +498,7 @@ class VisiumHDBarcodeDetector:
         return self._extract_barcodes_near_polyt(read_id, sequence, polyt_start, r1_end)
 
     def _extract_barcodes_near_polyt(self, read_id: str, sequence: str, polyt_start: int,
-                                     r1_end: Optional[int]) -> TenXBarcodeDetectionResult:
+                                     r1_end: int | None) -> TenXBarcodeDetectionResult:
         """Read BC2, then BC1 backwards from polyT, and the UMI between R1 (if found) and BC1."""
         margin = self.window_margin
         barcode2_end = polyt_start - 1 - self.SEPARATOR_BASES
@@ -663,7 +662,7 @@ class SplittingScanMixin:
 class TenXSplittingBarcodeDetector(SplittingScanMixin, TenXBarcodeDetector):
     """10x Genomics v3 splitting detector — finds multiple barcodes in concatenated reads."""
 
-    def __init__(self, barcode_list: Optional[List[str]], whitelist_matching: bool = True):
+    def __init__(self, barcode_list: list[str] | None, whitelist_matching: bool = True):
         super().__init__(barcode_list, whitelist_matching)
         self.tso_indexer = KmerIndexer([self.TSO], kmer_size=9)
 
@@ -770,7 +769,7 @@ class TenXv2SplittingBarcodeDetector(TenXSplittingBarcodeDetector):
     # RC of v2 TSO oligo (AAGCAGTGGTATCAACGCAGAGTAC) as it appears in the read after polyT
     TSO = "GTACTCTGCGTTGATACCACTGCTT"
 
-    def __init__(self, barcode_list: Optional[List[str]], whitelist_matching: bool = True):
+    def __init__(self, barcode_list: list[str] | None, whitelist_matching: bool = True):
         super().__init__(barcode_list, whitelist_matching)
 
 
@@ -783,7 +782,7 @@ class VisiumHDSplittingBarcodeDetector(SplittingScanMixin, VisiumHDBarcodeDetect
     # R1 end -> polyT start beyond which the relaxed polyT search near R1 is tried
     R1_POLYT_RESCUE_DISTANCE = VisiumHDBarcodeDetector.TOTAL_BARCODE_LEN_VIS + VisiumHDBarcodeDetector.UMI_LEN_VIS + 10
 
-    def __init__(self, barcode_pair_list: List[List[str]], spot_mapping: Optional[SpotMapping] = None):
+    def __init__(self, barcode_pair_list: list[list[str]], spot_mapping: SpotMapping | None = None):
         super().__init__(barcode_pair_list, spot_mapping)
         self.tso_indexer = KmerIndexer([self.TSO], kmer_size=9)
 
@@ -824,7 +823,7 @@ class VisiumHDSplittingBarcodeDetector(SplittingScanMixin, VisiumHDBarcodeDetect
         return self._extract_barcodes_near_polyt(read_id, sequence, polyt_start, r1_end)
 
     def _find_single_molecule(self, read_id: str, sequence: str,
-                              rev_seq: str) -> Optional[VisiumHDSplitBarcodeDetectionResult]:
+                              rev_seq: str) -> VisiumHDSplitBarcodeDetectionResult | None:
         """Non-splitting detection on either strand, used when scanning found nothing.
 
         Unlike scanning, it also searches R1 in the whole read and reads barcodes when polyT is missing;
