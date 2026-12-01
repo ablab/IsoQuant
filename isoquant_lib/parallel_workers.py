@@ -7,7 +7,6 @@
 
 import logging
 import os
-from typing import Dict
 
 import gffutils
 import pysam
@@ -118,7 +117,7 @@ def load_barcode_dict(sample, chr_id):
     return barcode_dict
 
 
-def load_polya_read_dict(sample, chr_id: str, args) -> Dict[str, ExternalPolyA]:
+def load_polya_read_dict(sample, chr_id: str, args) -> dict[str, ExternalPolyA]:
     """Load external polyA information (--polya_trimmed list:/flnc:) for a chromosome."""
     if not args.polya_trimmed.uses_read_table():
         return {}
