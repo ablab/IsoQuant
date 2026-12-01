@@ -22,7 +22,7 @@ accepts. Coordinates returned are genomic.
 
 import logging
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional
+from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -52,7 +52,7 @@ FEATURE_COLUMNS = ['var', 'skew', 'peak_count', 'peak_width', 'entropy',
 # XGBoost / OpenMP runtime is only initialized inside the fork() workers that
 # actually call detect_peaks -- never in the parent, where the inherited
 # OpenMP state would deadlock the pool. One instance per worker process.
-_MODEL_CACHE: Dict[str, XGBClassifier] = {}
+_MODEL_CACHE: dict[str, XGBClassifier] = {}
 
 
 def _get_model(model_path: Path) -> XGBClassifier:
@@ -81,24 +81,24 @@ class Peak(NamedTuple):
     right: int      # genomic right bound of the peak window
 
 
-def detect_peaks(position_counts: Dict[int, int],
-                 model: XGBClassifier) -> List[Peak]:
+def detect_peaks(position_counts: dict[int, int],
+                 model: XGBClassifier) -> list[Peak]:
     """Detect accepted peaks in a single ``{genomic_position: count}`` histogram."""
     return detect_peaks_batch([position_counts], model)[0]
 
 
-def detect_peaks_batch(histograms: List[Optional[Dict[int, int]]],
-                       model: XGBClassifier) -> List[List[Peak]]:
+def detect_peaks_batch(histograms: list[dict[int, int] | None],
+                       model: XGBClassifier) -> list[list[Peak]]:
     """Detect peaks for several histograms with a single batched ``predict``.
 
     Returns a list parallel to ``histograms``; each element is the list of
     accepted :class:`Peak` for that histogram (empty when the histogram is
     empty or every peak is rejected).
     """
-    results: List[List[Peak]] = [[] for _ in histograms]
-    records: Dict[int, dict] = {}
-    feature_rows: List[list] = []
-    row_owner: List[tuple] = []  # (histogram_index, peak_dict)
+    results: list[list[Peak]] = [[] for _ in histograms]
+    records: dict[int, dict] = {}
+    feature_rows: list[list] = []
+    row_owner: list[tuple] = []  # (histogram_index, peak_dict)
 
     for i, counts in enumerate(histograms):
         if not counts:
@@ -139,10 +139,10 @@ def detect_peaks_batch(histograms: List[Optional[Dict[int, int]]],
     return results
 
 
-def _histogram_record(position_counts: Dict[int, int]) -> dict:
+def _histogram_record(position_counts: dict[int, int]) -> dict:
     """Build the per-histogram features and raw peaks (mirrors
     ``TerminalCounter._build_peak_dataframe`` for one transcript)."""
-    data: List[int] = []
+    data: list[int] = []
     for position, count in position_counts.items():
         if count > 0:
             data.extend([int(position)] * int(count))
@@ -184,7 +184,7 @@ def _histogram_record(position_counts: Dict[int, int]) -> dict:
     return record
 
 
-def _rank_peaks(record: dict) -> List[dict]:
+def _rank_peaks(record: dict) -> list[dict]:
     """Order a transcript's peaks by descending height and attach
     ``relative_height`` (mirrors ``TerminalCounter._rank_peaks``)."""
     raw = record['raw_peaks']
@@ -211,7 +211,7 @@ def _rank_peaks(record: dict) -> List[dict]:
     return ranked
 
 
-def _window_count(histogram: List[int], left: int, right: int) -> int:
+def _window_count(histogram: list[int], left: int, right: int) -> int:
     """Reads inside the padded-histogram window ``[left, right]`` (mirrors
     ``TerminalCounter._counts_for_peak``); left/right are start-relative."""
     low = max(0, int(left) + HISTOGRAM_PAD)
