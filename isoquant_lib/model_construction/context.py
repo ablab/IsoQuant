@@ -15,7 +15,6 @@
 
 from collections import defaultdict
 from enum import Enum, unique
-from typing import Dict, List, Optional, Tuple
 
 from ..gene_info import GeneInfo, StrandDetector, TranscriptModel
 from isoquant_lib.model_construction.intron_graph import IntronGraph
@@ -69,10 +68,10 @@ class ModelStore:
         # read_id -> transcript id the read was bound to during construction
         # (via save_assigned_read). Lets the final counting tell construction-
         # supported reads apart from reads that only reach the re-profiling step.
-        self.construction_assignment: Dict[str, str] = {}
+        self.construction_assignment: dict[str, str] = {}
         # known transcript id -> reads used to build it as a non-FL model;
         # resolve_read_ownership_conflicts uses this after filtering.
-        self.nonfl_known_reads: Dict[str, List[ReadAssignment]] = {}
+        self.nonfl_known_reads: dict[str, list[ReadAssignment]] = {}
 
     def save_assigned_read(self, read_assignment: ReadAssignment, transcript_id: str) -> None:
         read_id = read_assignment.read_id
@@ -201,7 +200,7 @@ class ModelConstructionContext:
 
         return None
 
-    def get_known_spliced_isoforms(self, gene_info: GeneInfo) -> Dict[tuple, List[str]]:
+    def get_known_spliced_isoforms(self, gene_info: GeneInfo) -> dict[tuple, list[str]]:
         # graph path -> every annotated isoform threading to it. Isoforms with identical intron
         # chains (e.g. differing only in their ends) share a path; keeping a single id per path
         # silently dropped the others from both FL and assignment-based construction.
@@ -214,9 +213,9 @@ class ModelConstructionContext:
             known_isoforms[tuple(intron_path)].append(isoform_id)
         return dict(known_isoforms)
 
-    def select_known_isoform(self, candidates: List[str], path_reads: List[ReadAssignment],
-                             transcript_range: Tuple[int, int],
-                             path_assignment: Optional[ReadAssignment] = None) -> str:
+    def select_known_isoform(self, candidates: list[str], path_reads: list[ReadAssignment],
+                             transcript_range: tuple[int, int],
+                             path_assignment: ReadAssignment | None = None) -> str:
         """Pick the annotated isoform a graph path stands for among those sharing its intron chain:
         the one the path itself was assigned to, otherwise the one most of the path's reads were
         uniquely assigned to by the reference step, otherwise the one with the closest ends."""
