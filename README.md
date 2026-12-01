@@ -1,6 +1,6 @@
 [![BioConda Install](https://img.shields.io/conda/dn/bioconda/isoquant.svg?style=flag&label=BioConda%20install)](https://anaconda.org/bioconda/isoquant)
 [![PyPI Downloads](https://img.shields.io/pypi/v/isoquant)](https://pypi.org/project/isoquant/)
-[![Python version](https://img.shields.io/badge/python-3.8-blue)](https://www.python.org/downloads/)
+[![Python version](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/downloads/)
 [![License](https://img.shields.io/badge/licence-GPLv2-blue)](https://www.gnu.org/licenses/old-licenses/gpl-2.0)
 [![GitHub release (latest by date)](https://img.shields.io/github/v/release/ablab/IsoQuant)](https://github.com/ablab/IsoQuant/releases/)
 [![GitHub Downloads](https://img.shields.io/github/downloads/ablab/IsoQuant/total.svg?style=social&logo=github&label=Download)](https://github.com/ablab/IsoQuant/releases)
@@ -119,7 +119,7 @@ You can leave your comments and bug reports at our [GitHub repository tracker](h
 Installation typically takes no more than a few minutes.
 
 * If running simply from [the source archive](https://github.com/ablab/IsoQuant/releases/) you will need:
-  - Python3 (3.8 or higher)
+  - Python3 (3.10 or higher, 3.12 or higher recommended)
   - [minimap2](https://github.com/lh3/minimap2)
   - [samtools](http://www.htslib.org/download/)
   - Python libraries from `requirements.txt` to be installed: 
