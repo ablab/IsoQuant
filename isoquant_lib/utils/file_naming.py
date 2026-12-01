@@ -5,7 +5,6 @@
 ############################################################################
 
 
-from typing import Optional
 
 
 def convert_chr_id_to_file_name_str(chr_id: str):
@@ -45,7 +44,7 @@ def allinfo_stats_file_name(out_umi_filtered_tmp: str, chr_id: str, edit_distanc
     return umi_filtered_reads_file_name(out_umi_filtered_tmp, chr_id, edit_distance) + ".stats.tsv"
 
 
-def read_group_split_file_name(read_group_file: str, chr_id: str, spec_index: Optional[int] = None) -> str:
+def read_group_split_file_name(read_group_file: str, chr_id: str, spec_index: int | None = None) -> str:
     """Per-chromosome piece of a --read_group file: table, like '<prefix>.read_group_spec0_chr1'."""
     chr_str = convert_chr_id_to_file_name_str(chr_id)
     if spec_index is not None:
