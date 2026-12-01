@@ -4,7 +4,8 @@
 # See file LICENSE for details.
 ############################################################################
 
-# Short terminal exons the aligner clipped: the polyA verifier detects them, the exon corrector restores them.
+# Short terminal exons the aligner clipped: the read end verifier detects them (beyond polyA/T, or before the 5' end
+# of a full-length read), the exon corrector restores them.
 
 from types import SimpleNamespace
 from typing import Dict, List, Optional, Tuple
@@ -20,20 +21,24 @@ from isoquant_lib.utils.string_pools import StringPoolManager
 
 Exons = List[Tuple[int, int]]
 
-# '+' isoform with a 9 bp last exon, '-' isoform with a 9 bp first exon
+# 9 bp exons at the 3' end of "plus" / "minus" and at the 5' end of "plus_tss" / "minus_tss"
 TRANSCRIPTS: Dict[str, Exons] = {
     "plus": [(100, 200), (300, 400), (500, 508)],
     "minus": [(92, 100), (200, 300), (400, 500)],
     "plus_long_end": [(100, 200), (300, 400), (500, 700)],
+    "plus_tss": [(192, 200), (300, 400), (500, 600)],
+    "minus_tss": [(100, 200), (300, 400), (500, 508)],
 }
-STRANDS = {"plus": "+", "minus": "-", "plus_long_end": "+"}
+STRANDS = {"plus": "+", "minus": "-", "plus_long_end": "+", "plus_tss": "+", "minus_tss": "-"}
+NO_POLYA = PolyAInfo(-1, -1, -1, -1)
 
 
-def make_params(correct: bool = True, correct_fake_terminal_exons: bool = False) -> SimpleNamespace:
+def make_params(correct: bool = True, correct_fake_terminal_exons: bool = False,
+                fl_data: bool = False) -> SimpleNamespace:
     return SimpleNamespace(delta=6, apa_delta=50, max_fake_terminal_exon_len=40, max_missed_exon_len=100,
                            correct_fuzzy_junctions=False, correct_intron_shifts=False, correct_skipped_exons=False,
                            correct_terminal_exons=False, correct_fake_terminal_exons=correct_fake_terminal_exons,
-                           correct_microintron_retention=False, correct_missed_terminal_exons=correct)
+                           correct_microintron_retention=False, correct_missed_terminal_exons=correct, fl_data=fl_data)
 
 
 def make_gene_info() -> SimpleNamespace:
@@ -52,10 +57,10 @@ def make_string_pools() -> StringPoolManager:
 
 
 def verified_events(read_exons: Exons, polya_info: PolyAInfo, isoform_id: str,
-                    events: Optional[List[MatchEvent]] = None) -> List[MatchEvent]:
+                    events: Optional[List[MatchEvent]] = None, fl_data: bool = False) -> List[MatchEvent]:
     profile = SimpleNamespace(read_split_exon_profile=SimpleNamespace(read_features=read_exons),
                               polya_info=polya_info)
-    verifier = PolyAVerifier(make_gene_info(), make_params())
+    verifier = PolyAVerifier(make_gene_info(), make_params(fl_data=fl_data))
     return verifier.verify_read_ends(profile, isoform_id, list(events or []))
 
 
@@ -106,6 +111,44 @@ class TestPolyAVerifierEvents:
                            SupplementaryMatchConstants.missed_terminal_region)
         assert match_subtype_to_str_with_additional_info(event, "+", [(201, 299)], []) == \
             "terminal_exon_misalignment_3"
+
+
+class TestFullLengthReadStart:
+    def test_missed_first_exon_plus(self):
+        events = verified_events([(300, 400), (500, 550)], NO_POLYA, "plus_tss", fl_data=True)
+        assert [(e.event_type, e.isoform_region) for e in missed_events(events)] == \
+            [(MatchEventSubtype.terminal_exon_misalignment_left, (0, 0))]
+
+    def test_missed_first_exon_minus(self):
+        # 5' end of a '-' isoform is its genomic right end
+        events = verified_events([(150, 200), (300, 400)], NO_POLYA, "minus_tss", fl_data=True)
+        assert [(e.event_type, e.isoform_region) for e in missed_events(events)] == \
+            [(MatchEventSubtype.terminal_exon_misalignment_right, (1, 1))]
+
+    def test_requires_fl_data(self):
+        assert not missed_events(verified_events([(300, 400), (500, 550)], NO_POLYA, "plus_tss"))
+
+    def test_read_start_off_splice_site(self):
+        assert not missed_events(verified_events([(310, 400), (500, 550)], NO_POLYA, "plus_tss", fl_data=True))
+
+    def test_long_first_exon(self):
+        # 101 bp first exon: the read is 5' truncated rather than clipped
+        assert not missed_events(verified_events([(300, 400), (500, 508)], NO_POLYA, "plus", fl_data=True))
+
+    def test_mono_exon_read(self):
+        assert not missed_events(verified_events([(300, 400)], NO_POLYA, "plus_tss", fl_data=True))
+
+    def test_restores_first_exon(self):
+        read_exons = [(300, 400), (500, 550)]
+        events = verified_events(read_exons, NO_POLYA, "plus_tss", fl_data=True)
+        assert correct(read_exons, [("plus_tss", events)], make_params(fl_data=True)) == \
+            [(192, 200), (300, 400), (500, 550)]
+
+    def test_restores_first_exon_minus(self):
+        read_exons = [(150, 200), (300, 400)]
+        events = verified_events(read_exons, NO_POLYA, "minus_tss", fl_data=True)
+        assert correct(read_exons, [("minus_tss", events)], make_params(fl_data=True)) == \
+            [(150, 200), (300, 400), (500, 508)]
 
 
 class TestExonCorrector:

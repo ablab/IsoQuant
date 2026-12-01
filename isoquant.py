@@ -1152,7 +1152,8 @@ def set_matching_options(args):
 
 def set_splice_correction_options(args):
     # terminal_exons: shifted terminal exons of similar length (junction comparison), mostly alternative exons;
-    # missed_terminal_exons: short isoform terminal exons the read lacks while its polyA/T is at the inner exon end
+    # missed_terminal_exons: short isoform terminal exons the read lacks while its polyA/T (or 5' end with --fl_data)
+    # is at the inner exon end
     SplicSiteCorrectionStrategy = namedtuple('SplicSiteCorrectionStrategy',
                                              ('fuzzy_junctions', 'intron_shifts', 'skipped_exons',
                                               'terminal_exons', 'fake_terminal_exons', 'microintron_retention',
