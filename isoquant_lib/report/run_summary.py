@@ -21,7 +21,7 @@ import glob
 import logging
 import json
 import os
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any
 
 from isoquant_lib.assignment.isoform_assignment import ReadAssignmentType
 from isoquant_lib.utils.file_utils import read_stats_tsv
@@ -47,7 +47,7 @@ UMI_DEDUPLICATED_READS = "Assigned to any gene and barcoded"
 RANK_PLOT_FEATURE = "gene"
 
 
-def enum_stats_to_dict(stats_dict: Dict[Any, int]) -> Dict[str, int]:
+def enum_stats_to_dict(stats_dict: dict[Any, int]) -> dict[str, int]:
     """Convert an EnumStats counter ({enum member: count}) into a plain name -> count."""
     return {key.name: int(value) for key, value in sorted(stats_dict.items(), key=lambda kv: kv[0].name)}
 
@@ -76,13 +76,13 @@ def assignment_bucket(assignment_type: ReadAssignmentType) -> str:
     return "other"
 
 
-def _rate(numerator: float, denominator: float) -> Optional[float]:
+def _rate(numerator: float, denominator: float) -> float | None:
     if not denominator:
         return None
     return round(numerator / denominator, 4)
 
 
-def _median(values: List[float]) -> Optional[float]:
+def _median(values: list[float]) -> float | None:
     if not values:
         return None
     ordered = sorted(values)
@@ -107,25 +107,25 @@ class RunSummary:
         # In UMI modes the counts are built from the reads that survived deduplication.
         self.umi_deduplicated = umi_deduplicated
 
-        self.alignment: Dict[str, int] = {}
+        self.alignment: dict[str, int] = {}
         # False when part of the input was not processed, which makes primary and
         # unaligned counts cover different sets of reads (see set_alignment_stats).
         self.alignment_covers_all_reads: bool = True
-        self.assignment: Dict[str, int] = {}
-        self.assignment_buckets: Dict[str, int] = {}
-        self.transcript_models: Dict[str, int] = {}
-        self.polya_reads: Optional[int] = None
-        self.total_assignments: Optional[int] = None
-        self.quantification: Dict[str, Dict[str, float]] = {}
-        self.barcodes: Dict[str, int] = {}
-        self.cell_barcodes: Dict[str, int] = {}
-        self.umi_filtering: Dict[str, int] = {}
-        self.umi_edit_distance: Optional[int] = None
-        self.groups: Dict[str, object] = {}
+        self.assignment: dict[str, int] = {}
+        self.assignment_buckets: dict[str, int] = {}
+        self.transcript_models: dict[str, int] = {}
+        self.polya_reads: int | None = None
+        self.total_assignments: int | None = None
+        self.quantification: dict[str, dict[str, float]] = {}
+        self.barcodes: dict[str, int] = {}
+        self.cell_barcodes: dict[str, int] = {}
+        self.umi_filtering: dict[str, int] = {}
+        self.umi_edit_distance: int | None = None
+        self.groups: dict[str, object] = {}
 
     # ------------------------------------------------------------------ collectors
 
-    def set_alignment_stats(self, stats_dict: Dict[Any, int],
+    def set_alignment_stats(self, stats_dict: dict[Any, int],
                             covers_all_reads: bool = True) -> None:
         """stats_dict: EnumStats.stats_dict keyed by AlignmentType.
 
@@ -138,7 +138,7 @@ class RunSummary:
         self.alignment = enum_stats_to_dict(stats_dict)
         self.alignment_covers_all_reads = covers_all_reads
 
-    def set_assignment_stats(self, stats_dict: Dict[ReadAssignmentType, int]) -> None:
+    def set_assignment_stats(self, stats_dict: dict[ReadAssignmentType, int]) -> None:
         """stats_dict: EnumStats.stats_dict keyed by ReadAssignmentType.
 
         The headline categories are rolled up here, while the enum members are still
@@ -153,7 +153,7 @@ class RunSummary:
             rollup[assignment_bucket(assignment_type)] += count
         self.assignment_buckets = rollup
 
-    def set_transcript_model_stats(self, stats_dict: Dict[Any, int]) -> None:
+    def set_transcript_model_stats(self, stats_dict: dict[Any, int]) -> None:
         """stats_dict: EnumStats.stats_dict keyed by TranscriptModelType."""
         self.transcript_models = enum_stats_to_dict(stats_dict)
 
@@ -161,8 +161,8 @@ class RunSummary:
         self.total_assignments = total_assignments
         self.polya_reads = polya_reads
 
-    def collect_output_files(self, sample: Any, grouping_strategy_names: Optional[List[str]] = None,
-                             umi_edit_distance: Optional[int] = None) -> None:
+    def collect_output_files(self, sample: Any, grouping_strategy_names: list[str] | None = None,
+                             umi_edit_distance: int | None = None) -> None:
         """Read back the stat files the run has written for this sample.
 
         umi_edit_distance is the filtering round whose survivors were counted; without
@@ -183,7 +183,7 @@ class RunSummary:
                 self.quantification[feature] = stats
 
     @staticmethod
-    def _read_counts_file(counts_prefix: Optional[str]) -> Dict[str, float]:
+    def _read_counts_file(counts_prefix: str | None) -> dict[str, float]:
         if not counts_prefix:
             return {}
         counts_file = counts_prefix + "_counts.tsv"
@@ -223,7 +223,7 @@ class RunSummary:
                 read_stats_tsv(stats_file, self.barcodes)
         self.cell_barcodes = read_stats_tsv(getattr(sample, "out_cell_barcodes_stats", None))
 
-    def _collect_umi_stats(self, sample: Any, edit_distance: Optional[int] = None) -> None:
+    def _collect_umi_stats(self, sample: Any, edit_distance: int | None = None) -> None:
         out_umi_filtered = getattr(sample, "out_umi_filtered", None)
         if not out_umi_filtered:
             return
@@ -245,7 +245,7 @@ class RunSummary:
             return
 
     @staticmethod
-    def _umi_stat_files(out_umi_filtered: str) -> List[Tuple[int, str]]:
+    def _umi_stat_files(out_umi_filtered: str) -> list[tuple[int, str]]:
         """(edit distance, path) for every UMI filtering stat file of this sample."""
         found = []
         for stats_file in glob.glob(out_umi_filtered + ".ED*.stats.tsv"):
@@ -254,7 +254,7 @@ class RunSummary:
                 found.append((int(distance), stats_file))
         return found
 
-    def _collect_group_stats(self, sample: Any, grouping_strategy_names: List[str]) -> None:
+    def _collect_group_stats(self, sample: Any, grouping_strategy_names: list[str]) -> None:
         """Per-barcode/spot depth from the grouped counts written for each strategy."""
         for strategy in grouping_strategy_names:
             per_feature = {}
@@ -271,7 +271,7 @@ class RunSummary:
             if per_feature:
                 self.groups[strategy] = per_feature
 
-    def _scan_linear_counts(self, linear_file: str, keep_ranked: bool = True) -> Dict[str, object]:
+    def _scan_linear_counts(self, linear_file: str, keep_ranked: bool = True) -> dict[str, object]:
         """One sequential pass over a linear counts file: groups, reads per group and
         features per group. Returns {} when the file is absent.
 
@@ -285,9 +285,9 @@ class RunSummary:
         if not detailed:
             logger.info("%s is too large for per-group summary statistics, counting groups only"
                         % os.path.basename(linear_file))
-        reads_per_group: Dict[str, float] = {}
-        features_per_group: Dict[str, int] = {}
-        groups: Set[str] = set()  # only filled once the detailed pass is given up
+        reads_per_group: dict[str, float] = {}
+        features_per_group: dict[str, int] = {}
+        groups: set[str] = set()  # only filled once the detailed pass is given up
         total = 0.0
         with open(linear_file) as f:
             next(f, None)  # feature_id  group_id  count
@@ -316,7 +316,7 @@ class RunSummary:
             return {"groups": len(groups)} if groups else {}
         if not reads_per_group:
             return {}
-        stats: Dict[str, object] = {"groups": len(reads_per_group), "reads": total}
+        stats: dict[str, object] = {"groups": len(reads_per_group), "reads": total}
         stats["median_reads_per_group"] = _median(list(reads_per_group.values()))
         stats["median_features_per_group"] = _median([float(v) for v in features_per_group.values()])
         if keep_ranked:
@@ -329,7 +329,7 @@ class RunSummary:
     # -------------------------------------------------------------------- derived
 
     @property
-    def total_reads(self) -> Optional[int]:
+    def total_reads(self) -> int | None:
         """Input reads: primary alignments plus the ones that did not align at all
         (secondary and supplementary alignments are extra records of the same reads).
         When part of the input was left out, primary alignments only cover the processed
@@ -340,22 +340,22 @@ class RunSummary:
         return self.alignment.get("primary", 0) + self.alignment.get("unaligned", 0)
 
     @property
-    def mapping_rate(self) -> Optional[float]:
+    def mapping_rate(self) -> float | None:
         return _rate(self.alignment.get("primary", 0), self.total_reads or 0)
 
     @property
-    def barcode_rate(self) -> Optional[float]:
+    def barcode_rate(self) -> float | None:
         return _rate(self.barcodes.get("Barcode detected", 0), self.barcodes.get("Total reads", 0))
 
     @property
-    def umi_deduplicated_reads(self) -> Optional[int]:
+    def umi_deduplicated_reads(self) -> int | None:
         """Reads that entered UMI deduplication: assigned to a gene and barcoded.
         "Total assignments processed" also holds unbarcoded reads, which are never
         deduplicated and must not be counted as duplicates."""
         return self.umi_filtering.get(UMI_DEDUPLICATED_READS)
 
     @property
-    def umi_duplication_rate(self) -> Optional[float]:
+    def umi_duplication_rate(self) -> float | None:
         """Share of the deduplicated reads that were removed as PCR/RT duplicates."""
         saved = self.umi_filtering.get(UMI_SAVED_READS)
         deduplicated = self.umi_deduplicated_reads
@@ -363,11 +363,11 @@ class RunSummary:
             return None
         return _rate(deduplicated - saved, deduplicated)
 
-    def assignment_rollup(self) -> Dict[str, int]:
+    def assignment_rollup(self) -> dict[str, int]:
         """Headline assignment categories on top of the per-type counts."""
         return dict(self.assignment_buckets)
 
-    def group_rollup(self, strategy: str) -> Dict[str, object]:
+    def group_rollup(self, strategy: str) -> dict[str, object]:
         """Reads that carry a group id (barcode/spot) and were counted for a feature,
         as a share of all input reads - the single-cell "reads in cells" number."""
         per_feature = self.groups.get(strategy) or {}
@@ -385,8 +385,8 @@ class RunSummary:
 
     # ----------------------------------------------------------------- serializing
 
-    def to_dict(self) -> Dict[str, object]:
-        summary: Dict[str, object] = {
+    def to_dict(self) -> dict[str, object]:
+        summary: dict[str, object] = {
             "sample": self.sample_name,
             "isoquant_version": self.isoquant_version,
             "mode": self.mode,
