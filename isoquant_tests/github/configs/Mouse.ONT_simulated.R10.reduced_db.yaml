@@ -11,26 +11,26 @@ reference_tpm: /abga/work/andreyp/ci_isoquant/data/mouse/Mouse.ONT.R10.4.simulat
 reference_gene_tpm: /abga/work/andreyp/ci_isoquant/data/mouse/Mouse.ONT.R10.4.simulated.gene_counts.tsv
 baselines:
   transcripts:
-    full_recall: 85.4
+    full_recall: 86.0
     full_precision: 96.3
-    known_recall: 89.1
-    known_precision: 98.0
-    novel_recall: 63.0
-    novel_precision: 83.8
-  transcripts_td50:
-    full_recall: 85.0
-    full_precision: 95.8
-    known_recall: 89.0
-    known_precision: 98.0
-    novel_recall: 60.5
-    novel_precision: 80.5
-  transcripts_td10:
-    full_recall: 83.1
-    full_precision: 93.7
-    known_recall: 89.0
+    known_recall: 89.7
     known_precision: 97.9
-    novel_recall: 48.8
-    novel_precision: 64.9
+    novel_recall: 63.4
+    novel_precision: 84.3
+  transcripts_td50:
+    full_recall: 85.5
+    full_precision: 95.8
+    known_recall: 89.6
+    known_precision: 97.9
+    novel_recall: 61.0
+    novel_precision: 81.0
+  transcripts_td10:
+    full_recall: 83.7
+    full_precision: 93.8
+    known_recall: 89.6
+    known_precision: 97.9
+    novel_recall: 49.2
+    novel_precision: 65.4
   quantification_ref:
     reported_overlap: 29083.0
     corr_overlap: 0.8878
@@ -45,18 +45,18 @@ baselines:
     false_reports_full: 8229.0
     missed_full: 6587.0
   quantification_novel:
-    reported_overlap: 30471.0
+    reported_overlap: 30473.0
     corr_overlap: 0.8966
-    good_matches_overlap: 1698.0
-    fair_matches_overlap: 3763.0
+    good_matches_overlap: 1699.0
+    fair_matches_overlap: 3765.0
     false_reports_overlap: 0.0
     missed_overlap: 0.0
-    reported_full: 31675.0
+    reported_full: 31676.0
     corr_full: 0.869
-    good_matches_full: 1698.0
-    fair_matches_full: 3763.0
-    false_reports_full: 1204.0
-    missed_full: 5199.0
+    good_matches_full: 1699.0
+    fair_matches_full: 3765.0
+    false_reports_full: 1203.0
+    missed_full: 5197.0
   quantification_gene:
     reported_overlap: 20975.0
     corr_overlap: 0.9056
@@ -71,6 +71,6 @@ baselines:
     false_reports_full: 818.0
     missed_full: 415.0
   performance:
-    max_rss: 11865706496.0
+    max_rss: 13521330176.0
     cpu_time: 20479.0
     clock_time: 2622.0
