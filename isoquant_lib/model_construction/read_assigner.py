@@ -11,7 +11,6 @@
 
 import logging
 from collections import defaultdict
-from typing import Dict
 
 from ..gene_info import GeneInfo, TranscriptModelType
 from ..assignment.long_read_assigner import LongReadAssigner
@@ -51,7 +50,7 @@ class ConstructionReadAssigner:
             owned[mid] += 1
         # read_id -> a surviving winner model that should reclaim it: a novel FL model,
         # or an FL-path known that is currently a zero-count phantom (0 owned reads).
-        read_to_fl: Dict[str, str] = {}
+        read_to_fl: dict[str, str] = {}
         for model in self.store.transcript_model_storage:
             if model.transcript_id in self.store.nonfl_known_reads:
                 continue  # assignment-based known: a potential loser, never a winner
