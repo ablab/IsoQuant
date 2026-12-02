@@ -147,8 +147,10 @@ class TranscriptEndProcessor:
     @staticmethod
     def _confirmed_polya_end(assignment: ReadAssignment, strand: str) -> int | None:
         # Model histograms use inclusive exon boundaries, one base inside the site.
-        info = getattr(assignment, 'polya_info', None)
-        if not getattr(assignment, 'polyA_found', False) or info is None:
+        if not getattr(assignment, 'polyA_found', False):
+            return None
+        info = assignment.corrected_polya_info
+        if info is None:
             return None
         if strand == '+' and info.external_polya_pos != -1:
             return info.external_polya_pos - 1

@@ -507,7 +507,7 @@ class PolyACounter(TerminalCounter):
         return bool(read_assignment.polyA_found and read_assignment.polya_info)
 
     def _extract_position(self, read_assignment: ReadAssignment) -> int | None:
-        info = read_assignment.polya_info
+        info = read_assignment.corrected_polya_info
         if read_assignment.strand == '+' and info.external_polya_pos != -1:
             return info.external_polya_pos
         if read_assignment.strand == '-' and info.external_polyt_pos != -1:

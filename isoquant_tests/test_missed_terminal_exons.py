@@ -7,6 +7,7 @@
 # Short terminal exons the aligner clipped: the read end verifier detects them (beyond polyA/T, or before the 5' end
 # of a full-length read), the exon corrector restores them.
 
+import pytest
 from types import SimpleNamespace
 from typing import Dict, List, Optional, Tuple
 
@@ -64,7 +65,8 @@ def verified_events(read_exons: Exons, polya_info: PolyAInfo, isoform_id: str,
     return verifier.verify_read_ends(profile, isoform_id, list(events or []))
 
 
-def correct(read_exons: Exons, matches: List[Tuple[str, List[MatchEvent]]], params: SimpleNamespace) -> Exons:
+def corrected_assignment(read_exons: Exons, matches: List[Tuple[str, List[MatchEvent]]], params: SimpleNamespace,
+                         polya_info: PolyAInfo = NO_POLYA) -> ReadAssignment:
     pools = make_string_pools()
     assignment = ReadAssignment("read", ReadAssignmentType.unique if len(matches) == 1 else ReadAssignmentType.ambiguous,
                                 pools)
@@ -80,7 +82,13 @@ def correct(read_exons: Exons, matches: List[Tuple[str, List[MatchEvent]]], para
     alignment_info = SimpleNamespace(read_exons=read_exons, read_start=read_exons[0][0], read_end=read_exons[-1][1],
                                      combined_profile=SimpleNamespace(
                                          read_intron_profile=SimpleNamespace(read_features=read_introns)))
-    return corrector.correct_assigned_read(alignment_info, assignment)
+    assignment.polya_info = polya_info
+    assignment.corrected_exons = corrector.correct_assigned_read(alignment_info, assignment)
+    return assignment
+
+
+def correct(read_exons: Exons, matches: List[Tuple[str, List[MatchEvent]]], params: SimpleNamespace) -> Exons:
+    return corrected_assignment(read_exons, matches, params).corrected_exons
 
 
 def missed_events(events: List[MatchEvent]) -> List[MatchEvent]:
@@ -187,3 +195,26 @@ class TestExonCorrector:
         missed = MatchEvent(MatchEventSubtype.terminal_exon_misalignment_right, (1, 1),
                             SupplementaryMatchConstants.missed_terminal_region)
         assert correct(read_exons, [("plus", [missed])], make_params()) == read_exons
+
+    @pytest.mark.parametrize("transcript,exons,raw,expected", [
+        ("plus", [(150, 200), (300, 400)], (401, -1, 396, -1), (509, -1, 509, -1)),
+        ("minus", [(200, 300), (400, 450)], (-1, 199, -1, -1), (-1, 91, -1, -1)),
+        ("plus", [(150, 200), (300, 400)], (-1, -1, 396, -1), (-1, -1, 509, -1)),
+    ])
+    def test_tail_coordinates_after_rescue(self, transcript: str, exons: Exons,
+                                          raw: Tuple[int, ...], expected: Tuple[int, ...]) -> None:
+        info = PolyAInfo(*raw)
+        events = verified_events(exons, info, transcript)
+        assignment = corrected_assignment(exons, [(transcript, events)], make_params(), info)
+        assert vars(assignment.corrected_polya_info) == vars(PolyAInfo(*expected))
+        assert vars(assignment.polya_info) == vars(PolyAInfo(*raw))
+
+    def test_unrestored_end_keeps_original_tail(self) -> None:
+        exons = [(150, 200), (300, 400)]
+        info = PolyAInfo(401, -1, -1, -1)
+        events = verified_events(exons, info, "plus")
+        assignment = corrected_assignment(exons, [("plus", events)], make_params(correct=False), info)
+        assert assignment.corrected_polya_info is info
+        other = verified_events(exons, info, "plus_long_end")
+        assignment = corrected_assignment(exons, [("plus", events), ("plus_long_end", other)], make_params(), info)
+        assert assignment.corrected_polya_info is info

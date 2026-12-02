@@ -19,7 +19,7 @@ import pandas as pd
 import pytest
 
 from isoquant_lib.terminal_prediction import terminal_counter as tc
-from isoquant_lib.assignment.isoform_assignment import ReadAssignmentType
+from isoquant_lib.assignment.isoform_assignment import ReadAssignment, ReadAssignmentType
 
 
 class _StubModel:
@@ -65,6 +65,10 @@ def _make_polya_info(external_polya_pos=-1, external_polyt_pos=-1):
     )
 
 
+class _TestReadAssignment(types.SimpleNamespace):
+    corrected_polya_info = ReadAssignment.corrected_polya_info
+
+
 def _make_read_assignment(
     *, strand="+", chr_id="chr1", polya_pos=420, exons=None,
     assignment_type=ReadAssignmentType.unique, polyA_found=True,
@@ -76,7 +80,8 @@ def _make_read_assignment(
         external_polya_pos=polya_pos if strand == "+" else -1,
         external_polyt_pos=polya_pos if strand == "-" else -1,
     )
-    return types.SimpleNamespace(
+    return _TestReadAssignment(
+        additional_attributes={},
         assignment_type=assignment_type,
         strand=strand,
         chr_id=chr_id,
