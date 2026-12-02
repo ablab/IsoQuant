@@ -29,6 +29,9 @@ class ExonCorrector:
                                                   comparator=partial(equal_ranges, delta=self.params.delta))
 
     def correct_assigned_read(self, alignment_info, read_assignment):
+        # A strand change can cause the same read to be assigned and corrected again.
+        read_assignment.additional_attributes.pop("corrected_polya_pos", None)
+        read_assignment.additional_attributes.pop("corrected_polyt_pos", None)
         if len(alignment_info.read_exons) == 1 or \
                 read_assignment.assignment_type == ReadAssignmentType.noninformative or \
                 not read_assignment.isoform_matches:
@@ -153,6 +156,8 @@ class ExonCorrector:
             if len(new_introns) - len(kept_introns) <= fake_exon_count and read_region[0] < missed_start:
                 new_introns = kept_introns + missed_right
                 read_region = (read_region[0], isoform_region[1])
+                if all(m.transcript_strand == "+" for m in read_assignment.isoform_matches):
+                    read_assignment.set_additional_attribute("corrected_polya_pos", read_region[1] + 1)
             else:
                 logger.debug("Missed terminal introns %s are inconsistent with read introns %s" %
                              (str(missed_right), str(new_introns)))
@@ -163,6 +168,8 @@ class ExonCorrector:
             if len(new_introns) - len(kept_introns) <= fake_exon_count and read_region[1] > missed_end:
                 new_introns = missed_left + kept_introns
                 read_region = (isoform_region[0], read_region[1])
+                if all(m.transcript_strand == "-" for m in read_assignment.isoform_matches):
+                    read_assignment.set_additional_attribute("corrected_polyt_pos", read_region[0] - 1)
             else:
                 logger.debug("Missed terminal introns %s are inconsistent with read introns %s" %
                              (str(missed_left), str(new_introns)))
