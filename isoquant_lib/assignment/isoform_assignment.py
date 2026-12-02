@@ -6,6 +6,8 @@
 ############################################################################
 
 import logging
+from copy import copy
+from typing import Optional
 from enum import Enum, unique
 from isoquant_lib.common import junctions_from_blocks
 from isoquant_lib.utils.id_policy import SimpleIDDistributor
@@ -841,6 +843,26 @@ class ReadAssignment:
         self.introns_match = False
         self.exon_gene_profile = []
         self.intron_gene_profile = []
+
+    @property
+    def corrected_polya_info(self) -> Optional[PolyAInfo]:
+        """Tail calls in corrected-exon coordinates, preserving which tails were detected."""
+        info = self.polya_info
+        attrs = self.additional_attributes
+        if info is None or not ("corrected_polya_pos" in attrs or "corrected_polyt_pos" in attrs):
+            return info
+        corrected = copy(info)
+        if "corrected_polya_pos" in attrs:
+            if info.external_polya_pos != -1:
+                corrected.external_polya_pos = attrs["corrected_polya_pos"]
+            if info.internal_polya_pos != -1:
+                corrected.internal_polya_pos = attrs["corrected_polya_pos"]
+        if "corrected_polyt_pos" in attrs:
+            if info.external_polyt_pos != -1:
+                corrected.external_polyt_pos = attrs["corrected_polyt_pos"]
+            if info.internal_polyt_pos != -1:
+                corrected.internal_polyt_pos = attrs["corrected_polyt_pos"]
+        return corrected
 
     def set_assignment(self, assignment_type: ReadAssignmentType, match=None) -> None:
         # assignment type and isoform matches; the gene assignment type is derived from them
