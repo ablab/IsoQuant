@@ -26,11 +26,13 @@ Exons = List[Tuple[int, int]]
 TRANSCRIPTS: Dict[str, Exons] = {
     "plus": [(100, 200), (300, 400), (500, 508)],
     "minus": [(92, 100), (200, 300), (400, 500)],
+    "adjacent_upstream": [(100, 150), (151, 200), (300, 400), (500, 508)],
+    "adjacent_first": [(180, 188), (189, 198), (300, 400), (500, 600)],
     "plus_long_end": [(100, 200), (300, 400), (500, 700)],
     "plus_tss": [(192, 200), (300, 400), (500, 600)],
     "minus_tss": [(100, 200), (300, 400), (500, 508)],
 }
-STRANDS = {"plus": "+", "minus": "-", "plus_long_end": "+", "plus_tss": "+", "minus_tss": "-"}
+STRANDS = {"adjacent_upstream": "+", "adjacent_first": "+", "plus": "+", "minus": "-", "plus_long_end": "+", "plus_tss": "+", "minus_tss": "-"}
 NO_POLYA = PolyAInfo(-1, -1, -1, -1)
 
 
@@ -108,6 +110,18 @@ class TestPolyAVerifierEvents:
         missed = missed_events(events)
         assert [(e.event_type, e.isoform_region) for e in missed] == \
             [(MatchEventSubtype.terminal_exon_misalignment_left, (0, 0))]
+
+    def test_adjacent_exons_upstream_of_missed_intron(self) -> None:
+        exons = [(150, 200), (300, 400)]
+        events = verified_events(exons, PolyAInfo(401, -1, -1, -1), "adjacent_upstream")
+        assert [e.isoform_region for e in missed_events(events)] == [(1, 1)]
+        assert correct(exons, [("adjacent_upstream", events)], make_params()) == exons + [(500, 508)]
+
+    def test_adjacent_missed_exons_do_not_borrow_internal_intron_indices(self) -> None:
+        exons = [(300, 400), (500, 600)]
+        events = verified_events(exons, NO_POLYA, "adjacent_first", fl_data=True)
+        assert not missed_events(events)
+        assert correct(exons, [("adjacent_first", events)], make_params(fl_data=True)) == exons
 
     def test_long_terminal_exon_is_alternative_polya(self):
         events = verified_events([(150, 200), (300, 400)], PolyAInfo(401, -1, -1, -1), "plus_long_end")
