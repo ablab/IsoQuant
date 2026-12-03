@@ -195,6 +195,30 @@ class TestExonCorrector:
         other = verified_events(read_exons, PolyAInfo(401, -1, -1, -1), "plus_long_end")
         assert correct(read_exons, [("plus", events), ("plus_long_end", other)], make_params()) == read_exons
 
+    @pytest.mark.parametrize("other_start,other_end,restore_left,restore_right", [
+        (192, 716, True, False),
+        (187, 708, False, True),
+        (187, 716, False, False),
+        (192, 708, True, True),
+    ])
+    def test_ambiguous_end_consensus(self, monkeypatch: pytest.MonkeyPatch, other_start: int, other_end: int,
+                                     restore_left: bool, restore_right: bool) -> None:
+        exons = [(300, 400), (500, 600)]
+        info = PolyAInfo(601, -1, -1, -1)
+        matches = []
+        for name, start, end in [("first", 192, 708), ("other", other_start, other_end)]:
+            monkeypatch.setitem(TRANSCRIPTS, name, [(start, 200)] + exons + [(700, end)])
+            monkeypatch.setitem(STRANDS, name, "+")
+            events = verified_events(exons, info, name, fl_data=True)
+            assert len(missed_events(events)) == 2
+            matches.append((name, events))
+
+        expected = ([(192, 200)] if restore_left else []) + exons + ([(700, 708)] if restore_right else [])
+        for ordered in [matches, list(reversed(matches))]:
+            assignment = corrected_assignment(exons, ordered, make_params(fl_data=True), info)
+            assert assignment.corrected_exons == expected
+            assert assignment.corrected_polya_info.external_polya_pos == (709 if restore_right else 601)
+
     def test_drops_uncorrected_fake_terminal_exon(self):
         # polyA aligned as a short fake exon after the clipped real one
         read_exons = [(150, 200), (300, 400), (450, 460)]
