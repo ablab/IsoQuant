@@ -127,7 +127,7 @@ class ExonCorrector:
         # The read's polyA/T, or the 5' end of a full-length read, sits at the inner end of the isoform's short
         # terminal exon(s), which the aligner clipped: add the isoform's terminal intron(s) and extend the read to the
         # isoform end.
-        # Done only when every isoform the read is assigned to lacks the same introns.
+        # Each corrected end must agree across all matches on both the introns and the terminal coordinate.
         missed_left: Optional[List[Tuple[int, int]]] = None
         missed_right: Optional[List[Tuple[int, int]]] = None
         isoform_region: Optional[Tuple[int, int]] = None
@@ -138,13 +138,17 @@ class ExonCorrector:
             isoform_introns = self.gene_info.all_isoforms_introns[match.assigned_transcript]
             left = [isoform_introns[i] for i in left_indices]
             right = [isoform_introns[i] for i in right_indices]
+            region = self.gene_info.transcript_region(match.assigned_transcript)
             if isoform_region is None:
                 missed_left, missed_right = left, right
-                isoform_region = self.gene_info.transcript_region(match.assigned_transcript)
-            elif left != missed_left or right != missed_right:
+                isoform_region = region
+            else:
+                if left != missed_left or region[0] != isoform_region[0]:
+                    missed_left = []
+                if right != missed_right or region[1] != isoform_region[1]:
+                    missed_right = []
+            if not missed_left and not missed_right:
                 return read_region, new_introns
-        if not missed_left and not missed_right:
-            return read_region, new_introns
 
         # read introns beyond the inner end of the missed exons were counted as fake terminal exons by the verifier;
         # drop them unless fake terminal exon correction did that already, give up if there are more of them
