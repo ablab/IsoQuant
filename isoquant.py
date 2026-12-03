@@ -1151,16 +1151,20 @@ def set_matching_options(args):
 
 
 def set_splice_correction_options(args):
+    # terminal_exons: shifted terminal exons of similar length (junction comparison), mostly alternative exons;
+    # missed_terminal_exons: short isoform terminal exons the read lacks while its polyA/T (or 5' end with --fl_data)
+    # is at the inner exon end
     SplicSiteCorrectionStrategy = namedtuple('SplicSiteCorrectionStrategy',
                                              ('fuzzy_junctions', 'intron_shifts', 'skipped_exons',
-                                              'terminal_exons', 'fake_terminal_exons', 'microintron_retention'))
+                                              'terminal_exons', 'fake_terminal_exons', 'microintron_retention',
+                                              'missed_terminal_exons'))
     strategies = {
-        'none': SplicSiteCorrectionStrategy(False, False, False, False, False, False),
-        'default_pacbio': SplicSiteCorrectionStrategy(True, False, True, False, False, True),
-        'conservative_ont': SplicSiteCorrectionStrategy(True, False, True, False, False, False),
-        'default_ont': SplicSiteCorrectionStrategy(True, False, True, False, True, True),
-        'all': SplicSiteCorrectionStrategy(True, True, True, True, True, True),
-        'assembly': SplicSiteCorrectionStrategy(False, False, True, False, False, False)
+        'none': SplicSiteCorrectionStrategy(False, False, False, False, False, False, False),
+        'default_pacbio': SplicSiteCorrectionStrategy(True, False, True, False, False, True, True),
+        'conservative_ont': SplicSiteCorrectionStrategy(True, False, True, False, False, False, False),
+        'default_ont': SplicSiteCorrectionStrategy(True, False, True, False, True, True, True),
+        'all': SplicSiteCorrectionStrategy(True, True, True, True, True, True, True),
+        'assembly': SplicSiteCorrectionStrategy(False, False, True, False, False, False, False)
     }
     strategy = strategies[args.splice_correction_strategy]
     args.correct_fuzzy_junctions = strategy.fuzzy_junctions
@@ -1169,6 +1173,7 @@ def set_splice_correction_options(args):
     args.correct_terminal_exons = strategy.terminal_exons
     args.correct_fake_terminal_exons = strategy.fake_terminal_exons
     args.correct_microintron_retention = strategy.microintron_retention
+    args.correct_missed_terminal_exons = strategy.missed_terminal_exons
 
 
 def parse_polya_trimmed(value: str) -> Tuple[PolyATrimmed, Optional[str], Optional[str]]:

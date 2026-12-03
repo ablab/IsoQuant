@@ -7,11 +7,32 @@
 
 import logging
 import math
+from typing import List, Tuple
 
-from isoquant_lib.common import interval_len, intervals_total_length
-from isoquant_lib.assignment.isoform_assignment import MatchEvent, MatchEventSubtype
+from isoquant_lib.common import interval_len, intervals_total_length, junctions_from_blocks
+from isoquant_lib.assignment.isoform_assignment import MatchEvent, MatchEventSubtype, SupplementaryMatchConstants
 
 logger = logging.getLogger('IsoQuant')
+
+# With --fl_data the read 5' end is a transcription start. When an isoform's first exons lie entirely before it and the
+# read starts at the next exon, the aligner clipped them, but only if they are this short; longer missed exons and
+# reads starting off the splice site are mostly truncated reads or reads of other isoforms.
+MAX_MISSED_TSS_EXON_LEN = 20
+
+
+def missed_terminal_events(isoform_exons: List[Tuple[int, int]], count: int, left: bool) -> List[MatchEvent]:
+    """Resolve each missed exon boundary to its index in the transcript's intron list."""
+    introns = junctions_from_blocks(isoform_exons)
+    terminal_exons = isoform_exons[:count + 1] if left else isoform_exons[-(count + 1):]
+    missed = junctions_from_blocks(terminal_exons)
+    if len(missed) != count:
+        # Adjacent or overlapping exon records have no intron at this boundary.
+        return []
+    indices = {intron: i for i, intron in enumerate(introns)}
+    subtype = (MatchEventSubtype.terminal_exon_misalignment_left if left
+               else MatchEventSubtype.terminal_exon_misalignment_right)
+    return [MatchEvent(subtype, (indices[gap], indices[gap]), SupplementaryMatchConstants.missed_terminal_region)
+            for gap in (missed if left else reversed(missed))]
 
 
 # recalculate polya site considering terminal exons are fake
@@ -143,6 +164,11 @@ class PolyAVerifier:
             matching_events, is_internal = self.check_internal_polyt(polya_info.internal_polyt_pos, matching_events)
             if not is_internal and (polya_info.external_polyt_pos != -1 or polya_info.internal_polyt_pos != -1):
                 matching_events = self.verify_polyt(isoform_exons, read_exons, polya_info, matching_events)
+
+        if getattr(self.params, "fl_data", False):
+            matching_events = self.detect_reference_exons_before_tss(isoform_exons, read_exons,
+                                                                     self.gene_info.isoform_strands[isoform_id],
+                                                                     matching_events)
 
         if not matching_events:
             logger.debug("Empty event list after polyA verification")
@@ -333,9 +359,10 @@ class PolyAVerifier:
                 dist_to_polya <= self.params.max_fake_terminal_exon_len) or \
                 (isoform_terminal_exon_length <= self.params.max_missed_exon_len and
                  abs(isoform_terminal_exon_length - dist_to_polya) <= self.params.delta):
-            for i in range(terminal_exon_count):
-                isoform_region = (len(isoform_exons) - 2 - i, len(isoform_exons) - 2 - i)
-                matching_events.append(MatchEvent(MatchEventSubtype.terminal_exon_misalignment_right, isoform_region))
+            missed = missed_terminal_events(isoform_exons, terminal_exon_count, left=False)
+            if not missed:
+                return matching_events, external_polya_pos, internal_polya_pos
+            matching_events.extend(missed)
             corrected_read_end = isoform_exons[-1][1]
             logger.debug("+ Looks like missed terminal exons, shifting polyA: %d" % corrected_read_end)
             return matching_events, corrected_read_end, corrected_read_end
@@ -363,14 +390,55 @@ class PolyAVerifier:
                 dist_to_polyt <= self.params.max_fake_terminal_exon_len) or \
                 (isoform_terminal_exon_length <= self.params.max_missed_exon_len and
                  abs(isoform_terminal_exon_length - dist_to_polyt) <= self.params.delta):
-            for i in range(terminal_exon_count):
-                matching_events.append(MatchEvent(MatchEventSubtype.terminal_exon_misalignment_left, (i, i)))
+            missed = missed_terminal_events(isoform_exons, terminal_exon_count, left=True)
+            if not missed:
+                return matching_events, external_polyt_pos, internal_polyt_pos
+            matching_events.extend(missed)
             corrected_read_start = isoform_exons[0][0]
             logger.debug("+ Looks like missed terminal exons, shifting polyT: %d" % corrected_read_start)
             return matching_events, corrected_read_start, corrected_read_start
 
         logger.debug("+ Reference short exons present but not ok")
         return matching_events, external_polyt_pos, internal_polyt_pos
+
+    # check isoform exons before the 5' end of a full-length read
+    def detect_reference_exons_before_tss(self, isoform_exons: List[Tuple[int, int]], read_exons: List[Tuple[int, int]],
+                                          strand: str, matching_events: List[MatchEvent]) -> List[MatchEvent]:
+        if len(read_exons) < 2 or strand not in ('+', '-'):
+            return matching_events
+        left = strand == '+'
+        side_events = ({MatchEventSubtype.terminal_exon_misalignment_left, MatchEventSubtype.fake_terminal_exon_left}
+                       if left else
+                       {MatchEventSubtype.terminal_exon_misalignment_right, MatchEventSubtype.fake_terminal_exon_right})
+        if any(e.event_type in side_events for e in matching_events):
+            return matching_events
+
+        missed_count = 0
+        if left:
+            read_5prime_end = read_exons[0][0]
+            while missed_count < len(isoform_exons) and isoform_exons[missed_count][1] <= read_5prime_end:
+                missed_count += 1
+            if missed_count == 0 or missed_count == len(isoform_exons):
+                return matching_events
+            missed_len = intervals_total_length(isoform_exons[:missed_count])
+            dist_to_exon = abs(isoform_exons[missed_count][0] - read_5prime_end)
+        else:
+            read_5prime_end = read_exons[-1][1]
+            while missed_count < len(isoform_exons) and isoform_exons[-missed_count - 1][0] >= read_5prime_end:
+                missed_count += 1
+            if missed_count == 0 or missed_count == len(isoform_exons):
+                return matching_events
+            missed_len = intervals_total_length(isoform_exons[-missed_count:])
+            dist_to_exon = abs(isoform_exons[-missed_count - 1][1] - read_5prime_end)
+
+        if missed_len > MAX_MISSED_TSS_EXON_LEN or dist_to_exon > self.params.delta:
+            logger.debug("+ Reference exons before read 5' end are not missed: length %d, distance %d" %
+                         (missed_len, dist_to_exon))
+            return matching_events
+
+        logger.debug("+ Looks like missed first exons before read 5' end: %d" % missed_count)
+        matching_events.extend(missed_terminal_events(isoform_exons, missed_count, left))
+        return matching_events
 
     def check_if_close(self, isoform_end, external_polya_pos, internal_polya_pos, matching_events, event_type):
         dist_to_external_polya = abs(isoform_end - external_polya_pos) if external_polya_pos != -1 else math.inf
