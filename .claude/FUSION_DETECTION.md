@@ -137,10 +137,8 @@ Wrapper inside `FusionDetector.validate_candidates(min_support=2, ...)`:
      (same chromosome, distance ≤ `max_intra_chr_distance`),
      `intergenic` (either side unassigned), else `canonical`.
    - **Gate 3**: mitochondrial filter (`_is_mitochondrial_candidate` — chrM/MT
-     contigs, gene names starting with `MT-`). If passing, run
-     `_attempt_reconstruction_and_realignment`: fetch exons within ±100 bp of
-     each breakpoint, concatenate ref sequence, realign with mappy. Failure
-     to reconstruct or realign cleanly invalidates the fusion.
+     contigs, gene names starting with `MT-`). Fusion-transcript reconstruction
+     and its dependent realignment are not run during validation.
    - **Gate 4**: cis-SAGe policy enforcement (`allow_cis_sage=True` by default).
    - **Gate 5**: confidence threshold `0.30` with `support < 2` cutoff.
 
@@ -148,10 +146,9 @@ Wrapper inside `FusionDetector.validate_candidates(min_support=2, ...)`:
 
 ```
 support_norm = min(support, 10) / 10
-recon        = 0.2 if reconstruction_ok else 0
 realign      = min(hits, 3) * 0.1 + min(best_hit_mapq, 30) / 300
 priors       = -0.30 if either side multicopy artifact, +0.20 if either side driver gene
-confidence   = clamp(support_norm + recon + realign + priors, 0, 1)
+confidence   = clamp(support_norm + realign + priors, 0, 1)
 ```
 
 Driver whitelist (`FusionValidator.is_driver_gene`): BCR, ABL1, RUNX1,
@@ -203,12 +200,14 @@ Per-instance caches:
 ```
 LeftGene  LeftBiotype  LeftScore  LeftChromosome  LeftBreakpoint
 RightGene RightBiotype RightScore RightChromosome RightBreakpoint
-SupportingReads  FusionName  Class  Valid  Confidence  Reasons
+SupportingReads  FusionName  Class  Confidence
 ```
 
 Default report filters (in `report()`): `confidence ≥ 0.3`,
 `class in ("canonical", "cis-SAGe")`, `only_valid=False` (invalid entries are
-included for debugging, with the failure reason in the last column).
+included for debugging; filter reasons are not included in the TSV). Readthrough
+parent labels are resolved to component genes at the breakpoints, and annotated
+readthrough component pairs are classified as `cis-SAGe`.
 
 `_merge_fully_identical` runs first to collapse exact duplicate fusions
 (same genes + same consensus breakpoint).

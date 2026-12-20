@@ -284,6 +284,9 @@ Space-separated list of analyses to run. Supported values (short aliases in brac
   
 * `fusion` (requires gene annotation): fusion gene detection, produces:
   - Fusion gene predictions (`SAMPLE_ID.fusions.tsv`, one file per sample combining all its BAM files).
+  When `fusion` is the only requested analysis, IsoQuant skips barcode calling, read assignment,
+  quantification, and transcript model construction. Reads are still mapped first when the input
+  requires mapping. When combined with other analyses, fusion detection runs after them.
 
 * `velocity` (requires gene annotation and a single-cell/spatial mode): 
   per-cell spliced/unspliced counts for RNA velocity analysis, produces:

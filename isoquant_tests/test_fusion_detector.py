@@ -1,7 +1,9 @@
 import pytest
 import logging
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 from isoquant_lib.fusion.fusion_detector import FusionDetector, _CIGAR_CACHE
+from isoquant_lib.fusion.genomic_interval_index import GeneMetadata
 
 logger = logging.getLogger('IsoQuant')
 
@@ -815,6 +817,135 @@ class TestMitochondrialFiltering:
             reference_fasta=None
         )
         assert detector._is_mitochondrial_candidate("chr1", "chr2", "BRCA1", "TP53") is False
+
+
+class TestValidationWithoutReconstruction:
+    @patch("isoquant_lib.fusion.fusion_detector.FusionValidator")
+    def test_validation_does_not_reconstruct_transcripts(self, mock_validator):
+        detector = FusionDetector.__new__(FusionDetector)
+        detector.fusion_metadata = {
+            "GENE1--GENE2": {
+                "left_gene": "GENE1",
+                "right_gene": "GENE2",
+                "support": 3,
+                "consensus_bp": ("chr1", 100, "chr2", 200),
+            }
+        }
+        detector.build_metadata = MagicMock()
+        detector._clear_read_level_data = MagicMock()
+        detector._context_query = MagicMock(return_value=("GENE1", "exonic"))
+        detector.reconstruct_fusion_transcript = MagicMock()
+        mock_validator.return_value.confidence.return_value = 0.5
+
+        detector.validate_candidates()
+
+        detector.reconstruct_fusion_transcript.assert_not_called()
+        assert "reconstruction_ok" not in detector.fusion_metadata["GENE1--GENE2"]
+
+
+class TestReadthroughClassification:
+    @pytest.mark.parametrize(
+        "gene_pair",
+        [
+            ("NUDT3-RPS10", "NUDT3"),
+            ("NUDT3", "RPS10"),
+        ],
+    )
+    def test_readthrough_pairs_are_classified_as_cis_sage(self, gene_pair):
+        parent = GeneMetadata("RT", "NUDT3-RPS10", "chr1", 100, 300, ())
+        component1 = GeneMetadata("G1", "NUDT3", "chr1", 110, 180, ())
+        component2 = GeneMetadata("G2", "RPS10", "chr1", 210, 280, ())
+        detector = FusionDetector.__new__(FusionDetector)
+        detector.interval_index = SimpleNamespace(
+            gene_metadata={"RT": parent},
+            readthrough_gene_components={"RT": [component1, component2]},
+        )
+        detector._readthrough_gene_pairs = set()
+        detector._build_readthrough_gene_pair_cache()
+        meta = {"left_gene": gene_pair[0], "right_gene": gene_pair[1]}
+        flags = {"class": "canonical", "is_valid": True, "reasons": []}
+
+        detector._apply_classification_and_filters(
+            meta, flags, "chr1", 120, "chr1", 270,
+            gene_pair[0], "exonic", gene_pair[1], "exonic",
+            require_gene_names=True, max_intra_chr_distance=None,
+        )
+
+        assert flags["class"] == "cis-SAGe"
+
+    def test_readthrough_parent_label_resolves_to_other_component(self):
+        parent = GeneMetadata("RT", "BCL2L2-PABPN1", "chr14", 23320000, 23326000, ())
+        component1 = GeneMetadata("G1", "BCL2L2", "chr14", 23320000, 23325190, ())
+        component2 = GeneMetadata("G2", "PABPN1", "chr14", 23325200, 23326000, ())
+        detector = FusionDetector.__new__(FusionDetector)
+        detector.interval_index = SimpleNamespace(
+            gene_metadata={"RT": parent},
+            readthrough_gene_components={"RT": [component1, component2]},
+        )
+        detector._readthrough_gene_pairs = set()
+        detector._readthrough_components_by_parent_name = {}
+        detector._build_readthrough_gene_pair_cache()
+
+        resolved_pair = detector.resolve_readthrough_gene_pair(
+            "BCL2L2-PABPN1", "PABPN1", "chr14", 23325186, "chr14", 23325227
+        )
+
+        assert resolved_pair == ("BCL2L2", "PABPN1")
+
+    def test_readthrough_pair_classifies_without_breakpoint_gene_context(self):
+        parent = GeneMetadata("RT", "NUDT3-RPS10", "chr1", 100, 300, ())
+        component1 = GeneMetadata("G1", "NUDT3", "chr1", 110, 180, ())
+        component2 = GeneMetadata("G2", "RPS10", "chr1", 210, 280, ())
+        detector = FusionDetector.__new__(FusionDetector)
+        detector.interval_index = SimpleNamespace(
+            gene_metadata={"RT": parent},
+            readthrough_gene_components={"RT": [component1, component2]},
+        )
+        detector._readthrough_gene_pairs = set()
+        detector._build_readthrough_gene_pair_cache()
+        flags = {"class": "canonical", "is_valid": True, "reasons": []}
+
+        detector._apply_classification_and_filters(
+            {"left_gene": "NUDT3", "right_gene": "RPS10"},
+            flags, "chr1", 100, "chr1", 300,
+            None, "intergenic", None, "intergenic",
+            require_gene_names=True, max_intra_chr_distance=None,
+        )
+
+        assert flags["class"] == "cis-SAGe"
+
+
+class TestFusionReport:
+    @patch("isoquant_lib.fusion.fusion_detector.FusionValidator")
+    def test_report_omits_valid_and_reasons_columns(self, mock_validator, tmp_path):
+        detector = FusionDetector.__new__(FusionDetector)
+        detector.fusion_metadata = {
+            "GENE1--GENE2": {
+                "left_gene": "GENE1",
+                "right_gene": "GENE2",
+                "left_biotype": "protein_coding",
+                "right_biotype": "protein_coding",
+                "left_score": 0.9,
+                "right_score": 0.8,
+                "support": 3,
+                "consensus_bp": ("chr1", 100, "chr2", 200),
+                "class": "cis-SAGe",
+                "confidence": 0.95,
+                "reasons": [],
+            }
+        }
+        detector.validate_candidates = MagicMock()
+        output_path = tmp_path / "fusions.tsv"
+
+        detector.report(output_path=str(output_path))
+
+        header, row = output_path.read_text().splitlines()
+        columns = header.split("\t")
+        assert "Valid" not in columns
+        assert "Reasons" not in columns
+        assert len(row.split("\t")) == len(columns)
+        assert row.split("\t")[columns.index("Class")] == "cis-SAGe"
+        mock_validator.return_value._merge_fully_identical.assert_called_once()
 
 
 if __name__ == "__main__":

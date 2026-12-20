@@ -86,7 +86,7 @@ class FusionMetadata:
         sorted_genes = sorted([new_left, new_right])
         new_key = f"{sorted_genes[0]}--{sorted_genes[1]}"
         if new_key != original_key:
-            logger.info(f"Gene assignment changed: {original_key} → {new_key}")
+            # logger.info(f"Gene assignment changed: {original_key} → {new_key}")
             detector.fusion_metadata[new_key] = meta
             if original_key in detector.fusion_metadata:
                 del detector.fusion_metadata[original_key]
@@ -126,6 +126,11 @@ class FusionMetadata:
             left_gene, right_gene = parts[0], parts[1]
         else:
             left_gene, right_gene = None, None
+        readthrough_resolver = getattr(self.detector, "resolve_readthrough_gene_pair", None)
+        if readthrough_resolver is not None:
+            left_gene, right_gene = readthrough_resolver(
+                left_gene, right_gene, left_chr, left_pos, right_chr, right_pos
+            )
         meta["left_gene"] = left_gene
         meta["right_gene"] = right_gene
         read_scores = self.detector.fusion_read_scores.get(fusion_key, {})

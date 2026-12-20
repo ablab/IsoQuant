@@ -500,24 +500,23 @@ class TestConfidence:
         # support is 5/10 = 0.5
         assert confidence == 0.5
 
-    def test_confidence_reconstruction_bonus(self):
-        """Test reconstruction bonus."""
-        meta_no_recon = {
+    def test_confidence_ignores_reconstruction_status(self):
+        """Reconstruction status no longer contributes to confidence."""
+        meta_unreconstructed = {
             "support": 1,
             "reconstruction_ok": False,
             "realignment_hits": 0,
             "best_hit_mapq": 0,
         }
-        meta_with_recon = {
+        meta_reconstructed = {
             "support": 1,
             "reconstruction_ok": True,
             "realignment_hits": 0,
             "best_hit_mapq": 0,
         }
-        conf_no_recon = self.validator.confidence(meta_no_recon)
-        conf_with_recon = self.validator.confidence(meta_with_recon)
-        # Reconstruction bonus is 0.2
-        assert conf_with_recon - conf_no_recon == pytest.approx(0.2)
+        assert self.validator.confidence(meta_reconstructed) == pytest.approx(
+            self.validator.confidence(meta_unreconstructed)
+        )
 
     def test_confidence_driver_gene_bonus(self):
         """Test driver gene bonus."""

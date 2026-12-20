@@ -226,11 +226,9 @@ class FusionValidator:
         return g.startswith(prefixes)
 
     def confidence(self, meta: dict, flags: Optional[dict] = None) -> float:
-        """Compute the final confidence score from support, reconstruction, realignment, and priors."""
+        """Compute the final confidence score from support, realignment, and priors."""
         # Start from clustered support normalized
         support = min(meta.get("support", 0), 10) / 10.0
-        # Reconstruction bonus
-        recon = 0.2 if meta.get("reconstruction_ok") else 0.0
         # Realignment bonus: scale by number of hits and MAPQ
         hits = meta.get("realignment_hits", 0)
         mapq = meta.get("best_hit_mapq", 0)
@@ -244,7 +242,7 @@ class FusionValidator:
                 priors -= 0.30
             if self.is_driver_gene(left) or self.is_driver_gene(right):
                 priors += 0.20
-        conf = max(0.0, min(1.0, support + recon + realign + priors))
+        conf = max(0.0, min(1.0, support + realign + priors))
         return conf
 
     def _merge_fully_identical(self):
