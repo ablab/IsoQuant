@@ -27,7 +27,6 @@ class GenomicIntervalIndex:
         self.gene_trees: dict = {}
         self.exon_trees: dict = {}
         self.gene_features: Dict[str, Any] = {}
-        self.exon_features: Dict[str, Any] = {}
         self.gene_metadata: Dict[str, GeneMetadata] = {}
         self.readthrough_gene_components: Dict[str, List[GeneMetadata]] = {}
         self.chromosomes = set(chromosomes) if chromosomes else None
@@ -77,7 +76,6 @@ class GenomicIntervalIndex:
                 end = int(exon.end)
                 exon_id = exon.id
                 self.exon_trees[chrom][start:end+1] = exon_id
-                self.exon_features[exon_id] = exon
                 exon_count += 1
                 if exon_count % 50000 == 0:
                     logger.debug(f"  Indexed {exon_count} exons...")
@@ -199,8 +197,8 @@ class GenomicIntervalIndex:
                 )
         return genes
 
-    def get_exons_at(self, chrom: str, pos: int, window: Optional[int] = None) -> list:
-        """Return all exon features overlapping ``pos`` (or ``[pos-window, pos+window]``) on ``chrom``."""
+    def get_exons_at(self, chrom: str, pos: int, window: Optional[int] = None) -> List[str]:
+        """Return IDs of exons overlapping ``pos`` (or ``[pos-window, pos+window]``) on ``chrom``."""
         if chrom not in self.exon_trees:
             return []
         if window is None:
@@ -209,18 +207,12 @@ class GenomicIntervalIndex:
             start = max(1, pos - window)
             end = pos + window
             intervals = self.exon_trees[chrom][start:end]
-        exons = []
-        for iv in intervals:
-            exon_id = iv.data
-            exon = self.exon_features.get(exon_id)
-            if exon is not None:
-                exons.append(exon)
-            else:
-                logger.debug(
-                    "Exon feature %r is missing from the interval index at %s:%s",
-                    exon_id, chrom, pos,
-                )
-        return exons
+        return [interval.data for interval in intervals]
+
+    def has_exon_at(self, chrom: str, pos: int) -> bool:
+        """Return whether an exon overlaps ``pos`` on ``chrom``."""
+        tree = self.exon_trees.get(chrom)
+        return bool(tree and tree[pos])
 
     def get_exons_of_gene(self, gene_feature) -> list:
         """Return all exon children for a specific gene feature, ordered by start position."""

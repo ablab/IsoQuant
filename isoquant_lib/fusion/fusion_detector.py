@@ -140,25 +140,28 @@ class FusionDetector:
             return _CONTEXT_CACHE[cache_key]
         try:
             genes = []
-            exons = []
+            has_exons = False
             # Try interval tree first if available
             if self.interval_index is not None:
                 genes = self.interval_index.get_genes_at(chrom, pos)
-                exons = self.interval_index.get_exons_at(chrom, pos)
+                has_exons = self.interval_index.has_exon_at(chrom, pos)
             else:
                 # Fallback to gffutils
                 genes = list(self.db.region(region=(chrom, pos, pos), featuretype='gene'))
-                exons = list(self.db.region(region=(chrom, pos, pos), featuretype='exon'))
+                has_exons = next(
+                    self.db.region(region=(chrom, pos, pos), featuretype='exon'),
+                    None,
+                ) is not None
             if genes:
                 gene_name = genes[0].attributes.get('gene_name', [genes[0].id])[0]
                 # Are we in an exon of that gene?
-                if exons:
+                if has_exons:
                     result = (gene_name, "exonic")
                 else:
                     result = (gene_name, "intronic")
             else:
                 # Not inside any gene; check if overlapping any exon
-                result = (None, ("exonic" if exons else "intergenic"))
+                result = (None, ("exonic" if has_exons else "intergenic"))
         except Exception:
             logger.debug(
                 "Context query failed for %s:%s",
@@ -706,52 +709,74 @@ class FusionDetector:
             # Fallback: if processing fails, keep original behavior minimal (no-op)
             return
 
-    def cluster_breakpoints(self, bp_counts: dict, window: int):
-        """Cluster breakpoint counts within ``window`` and return ``((c1,p1,c2,p2), total)`` or None.
 
-        For each chromosome pair, finds the densest ``window x window`` square in
-        ``(p1, p2)`` space and returns its weighted centroid. Brute O(n^2) per pair;
-        ``n`` is the number of distinct breakpoints for one fusion candidate, which
-        is typically small (tens to low hundreds).
-        """
+    def cluster_breakpoints(self, bp_counts: dict, window: int):
+        """Cluster breakpoint counts within a window x window square."""
+
         if not bp_counts:
             return None
+
         by_pair = defaultdict(list)
-        for bp_tuple, w in bp_counts.items():
-            c1, p1, c2, p2 = bp_tuple
-            by_pair[(c1, c2)].append((p1, p2, w))
+
+        for (c1, p1, c2, p2), weight in bp_counts.items():
+            by_pair[(c1, c2)].append((p1, p2, weight))
 
         def best_window(items, w):
+            # Sort by first breakpoint coordinate.
+            items = sorted(items, key=lambda x: x[0])
+            n = len(items)
+
             best_total = 0
             best_p1 = 0
             best_p2 = 0
-            for p1_i, p2_i, _ in items:
+
+            for i in range(n):
+                p1_min = items[i][0] - w
+                p1_max = items[i][0] + w
+
                 sum_w = 0
                 sum_p1w = 0
                 sum_p2w = 0
-                for p1_j, p2_j, wj in items:
-                    if abs(p1_i - p1_j) <= w and abs(p2_i - p2_j) <= w:
-                        sum_w += wj
-                        sum_p1w += p1_j * wj
-                        sum_p2w += p2_j * wj
+
+                for j in range(i, n):
+                    p1, p2, weight = items[j]
+
+                    if p1 > p1_max:
+                        break
+
+                    if p2_min := (items[i][1] - w):
+                        pass
+
+                    if abs(items[i][1] - p2) <= w:
+                        sum_w += weight
+                        sum_p1w += p1 * weight
+                        sum_p2w += p2 * weight
+
                 if sum_w > best_total:
                     best_total = sum_w
                     best_p1 = sum_p1w // sum_w
                     best_p2 = sum_p2w // sum_w
+
             return best_p1, best_p2, best_total
 
         best_pair = None
         best = (None, None, 0)
+
         for pair, items in by_pair.items():
             c_p1, c_p2, total = best_window(items, window)
+
             if total > best[2]:
                 best_pair = pair
                 best = (c_p1, c_p2, total)
 
         if best_pair is None:
             return None
-        (c1, c2) = best_pair
-        (p1, p2, _total) = best
+
+        c1, c2 = best_pair
+        p1, p2, total = best
+
+        return (c1, p1, c2, p2), total
+
         return (c1, p1, c2, p2), best[2]
 
     def parse_sa_entries(self, sa_tag: Optional[str]) -> List[Tuple]:
@@ -850,7 +875,6 @@ class FusionDetector:
                        min_softclip_len: int = 30,
                        jitter_window: int = 50) -> None:
         """Main fusion detection entry point. Processes all reads in BAM file."""
-        logger.info(f"Starting fusion detection on {self.bam_path}")
         with pysam.AlignmentFile(self.bam_path, "rb") as bam:
             for read in bam:
                 passes, clip_side, clip_len = self._passes_read_filters(

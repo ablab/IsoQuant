@@ -100,7 +100,7 @@ class TestGenomicIntervalIndex:
         assert list(index.readthrough_gene_components) == ["RT1"]
         assert mock_db.features_of_type.call_args_list.count(call("transcript")) == 1
 
-    def test_position_queries_use_cached_features(self):
+    def test_position_queries_use_index_without_database_lookups(self):
         gene = SimpleNamespace(
             id="G1", featuretype="gene", chrom="chr1", start=100, end=200,
             attributes={"gene_name": ["GENE1"], "tag": []},
@@ -117,7 +117,9 @@ class TestGenomicIntervalIndex:
         index = GenomicIntervalIndex(mock_db)
 
         assert index.get_genes_at("chr1", 130) == [gene]
-        assert index.get_exons_at("chr1", 130) == [exon]
+        assert index.get_exons_at("chr1", 130) == [exon.id]
+        assert index.has_exon_at("chr1", 130)
+        assert not index.has_exon_at("chr1", 151)
         mock_db.__getitem__.assert_not_called()
 
     def test_exon_tree_building(self):
@@ -196,7 +198,7 @@ class TestGenomicIntervalIndex:
         pos = (int(exon.start) + int(exon.end)) // 2  # Middle of exon
         exons = index.get_exons_at(chrom, pos)
         assert len(exons) > 0
-        assert exon.id in [e.id for e in exons]
+        assert exon.id in exons
 
     def test_get_exons_at_nonexistent_chromosome(self):
         """Test retrieving exons from nonexistent chromosome."""

@@ -86,7 +86,7 @@ class FusionMetadata:
         sorted_genes = sorted([new_left, new_right])
         new_key = f"{sorted_genes[0]}--{sorted_genes[1]}"
         if new_key != original_key:
-            logger.info(f"Gene assignment changed: {original_key} → {new_key}")
+            # logger.info(f"Gene assignment changed: {original_key} → {new_key}")
             detector.fusion_metadata[new_key] = meta
             if original_key in detector.fusion_metadata:
                 del detector.fusion_metadata[original_key]
