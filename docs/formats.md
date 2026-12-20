@@ -386,10 +386,9 @@ This option will result in one `SAMPLE_ID.fusions.tsv` file per sample (all of t
 * `FusionName` - `LeftGene-RightGene`;
 * `Class` - fusion class: `canonical`, `cis-SAGe`, `intragenic`, or `intergenic`;
 * `Confidence` - confidence score in the range `[0, 1]`;
-* `Reasons` - semicolon-separated list of filter/annotation reasons.
 
 By default, the report keeps only `canonical` and `cis-SAGe` fusions with
 `Confidence` >= 0.3; invalid entries passing these filters are still reported
-for inspection, with the failure reason in the `Reasons` column. Annotated
-readthrough parent names are resolved to the component genes at the breakpoints,
-and readthrough component pairs are classified as `cis-SAGe`.
+for inspection. Transcript reconstruction is not part of fusion validation.
+Annotated readthrough parent names are resolved to the component genes at the
+breakpoints, and readthrough component pairs are classified as `cis-SAGe`.

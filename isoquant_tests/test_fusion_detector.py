@@ -819,6 +819,30 @@ class TestMitochondrialFiltering:
         assert detector._is_mitochondrial_candidate("chr1", "chr2", "BRCA1", "TP53") is False
 
 
+class TestValidationWithoutReconstruction:
+    @patch("isoquant_lib.fusion.fusion_detector.FusionValidator")
+    def test_validation_does_not_reconstruct_transcripts(self, mock_validator):
+        detector = FusionDetector.__new__(FusionDetector)
+        detector.fusion_metadata = {
+            "GENE1--GENE2": {
+                "left_gene": "GENE1",
+                "right_gene": "GENE2",
+                "support": 3,
+                "consensus_bp": ("chr1", 100, "chr2", 200),
+            }
+        }
+        detector.build_metadata = MagicMock()
+        detector._clear_read_level_data = MagicMock()
+        detector._context_query = MagicMock(return_value=("GENE1", "exonic"))
+        detector.reconstruct_fusion_transcript = MagicMock()
+        mock_validator.return_value.confidence.return_value = 0.5
+
+        detector.validate_candidates()
+
+        detector.reconstruct_fusion_transcript.assert_not_called()
+        assert "reconstruction_ok" not in detector.fusion_metadata["GENE1--GENE2"]
+
+
 class TestReadthroughClassification:
     @pytest.mark.parametrize(
         "gene_pair",
@@ -893,7 +917,7 @@ class TestReadthroughClassification:
 
 class TestFusionReport:
     @patch("isoquant_lib.fusion.fusion_detector.FusionValidator")
-    def test_report_omits_valid_column(self, mock_validator, tmp_path):
+    def test_report_omits_valid_and_reasons_columns(self, mock_validator, tmp_path):
         detector = FusionDetector.__new__(FusionDetector)
         detector.fusion_metadata = {
             "GENE1--GENE2": {
@@ -918,6 +942,7 @@ class TestFusionReport:
         header, row = output_path.read_text().splitlines()
         columns = header.split("\t")
         assert "Valid" not in columns
+        assert "Reasons" not in columns
         assert len(row.split("\t")) == len(columns)
         assert row.split("\t")[columns.index("Class")] == "cis-SAGe"
         mock_validator.return_value._merge_fully_identical.assert_called_once()

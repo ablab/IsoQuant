@@ -1109,31 +1109,6 @@ class FusionDetector:
             flags["is_valid"] = False
             flags["reasons"].append("Missing gene name on one side")
 
-    def _attempt_reconstruction_and_realignment(self, meta, flags, c1, p1, c2, p2):
-        """Try to reconstruct fusion transcript and realign; update meta/flags accordingly."""
-        if not (self.reference_fasta and self.aligner):
-            meta.setdefault("notes", []).append("Realignment skipped: reference or aligner not available")
-            return
-        fusion_seq, left_exons, right_exons = self.reconstruct_fusion_transcript(c1, p1, c2, p2, exon_padding=100)
-        if not fusion_seq:
-            flags["is_valid"] = False
-            flags["reasons"].append("Failed to reconstruct fusion transcript")
-            meta["reconstruction_ok"] = False
-            return
-        # mark that reconstruction produced a transcript
-        meta["reconstruction_ok"] = True
-        hits = self.realign_fusion_transcript(fusion_seq)
-        if not hits:
-            flags["is_valid"] = False
-            flags["reasons"].append("Fusion transcript does not realign cleanly to genome")
-        else:
-            # Store realignment info for debugging
-            meta["realignment_hits"] = len(hits)
-            try:
-                meta["best_hit_mapq"] = max([h.mapq for h in hits]) if hits else 0
-            except Exception:
-                meta["best_hit_mapq"] = 0
-
     def canonical_locus_name(self, gene_name: Optional[str]) -> Optional[str]:
         """Collapse antisense/divergent transcript names to the canonical locus name."""
         if not gene_name:
@@ -1243,7 +1218,7 @@ class FusionDetector:
                             max_intra_chr_distance: Optional[int] = None,
                             min_confidence_threshold: float = 0.30,
                             low_confidence_support_cutoff: int = 2) -> None:
-        """Run the validation pipeline: gating, classification, reconstruction, and scoring."""
+        """Run the validation pipeline: gating, classification, and scoring."""
         self.build_metadata(min_support=min_support)
         self._clear_read_level_data()
         # Delegate validation and filtering to FusionValidator
@@ -1281,13 +1256,11 @@ class FusionDetector:
                 g1_name, r1, g2_name, r2,
                 require_gene_names, max_intra_chr_distance
             )
-            # Gate 3: Skip reconstruction for mitochondrial and invalid candidates
+            # Gate 3: Mitochondrial candidates are excluded.
             is_mito = self._is_mitochondrial_candidate(
                 c1, c2, meta.get("left_gene"), meta.get("right_gene")
             )
-            if flags["is_valid"] and not is_mito:
-                self._attempt_reconstruction_and_realignment(meta, flags, c1, p1, c2, p2)
-            elif is_mito and flags["is_valid"]:
+            if is_mito and flags["is_valid"]:
                 flags["is_valid"] = False
                 flags["reasons"].append("Mitochondrial fusion candidate filtered out")
 
@@ -1316,7 +1289,7 @@ class FusionDetector:
         with open(output_path, "w") as f:
             f.write("LeftGene\tLeftBiotype\tLeftScore\tLeftChromosome\tLeftBreakpoint\t"
                     "RightGene\tRightBiotype\tRightScore\tRightChromosome\tRightBreakpoint\t"
-                    "SupportingReads\tFusionName\tClass\tConfidence\tReasons\n")
+                    "SupportingReads\tFusionName\tClass\tConfidence\n")
             for meta in sorted(self.fusion_metadata.values(), key=lambda x: -x.get("support", 0)):
                 # Gate 1: Confidence threshold
                 if meta.get("confidence", 0) < min_confidence:
@@ -1340,7 +1313,6 @@ class FusionDetector:
                     continue
                 # Format output
                 fusion_name = f"{left_gene}-{right_gene}"
-                reasons = ";".join(meta.get("reasons", []))
                 left_score = meta.get("left_score", 0.0)
                 right_score = meta.get("right_score", 0.0)
                 left_biotype = meta.get("left_biotype", "unknown")
@@ -1349,4 +1321,4 @@ class FusionDetector:
                 f.write(f"{left_gene}\t{left_biotype}\t{left_score:.2f}\t{left_chr}\t{left_pos}\t"
                         f"{right_gene}\t{right_biotype}\t{right_score:.2f}\t{right_chr}\t{right_pos}\t"
                         f"{meta.get('support', 0)}\t{fusion_name}\t{meta.get('class')}\t"
-                        f"{confidence:.3f}\t{reasons}\n")
+                        f"{confidence:.3f}\n")
