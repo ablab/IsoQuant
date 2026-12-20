@@ -203,12 +203,14 @@ Per-instance caches:
 ```
 LeftGene  LeftBiotype  LeftScore  LeftChromosome  LeftBreakpoint
 RightGene RightBiotype RightScore RightChromosome RightBreakpoint
-SupportingReads  FusionName  Class  Valid  Confidence  Reasons
+SupportingReads  FusionName  Class  Confidence  Reasons
 ```
 
 Default report filters (in `report()`): `confidence ≥ 0.3`,
 `class in ("canonical", "cis-SAGe")`, `only_valid=False` (invalid entries are
-included for debugging, with the failure reason in the last column).
+included for debugging, with the failure reason in the last column). Readthrough
+parent labels are resolved to component genes at the breakpoints, and annotated
+readthrough component pairs are classified as `cis-SAGe`.
 
 `_merge_fully_identical` runs first to collapse exact duplicate fusions
 (same genes + same consensus breakpoint).

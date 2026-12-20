@@ -1,13 +1,13 @@
 import logging
 import re
 from collections import defaultdict
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, FrozenSet, List, Optional, Set, Tuple
 import gffutils
 import pysam
 import mappy as mp
 from intervaltree import IntervalTree
 from .fusion_validator import FusionValidator
-from isoquant_lib.fusion.genomic_interval_index import GenomicIntervalIndex
+from isoquant_lib.fusion.genomic_interval_index import GeneMetadata, GenomicIntervalIndex
 
 logger = logging.getLogger('IsoQuant')
 ANTISENSE_SUFFIX_RE = re.compile(r"-(AS\d+|DT|DIVERGENT|NAT)$", re.IGNORECASE)
@@ -51,6 +51,9 @@ class FusionDetector:
         else:
             logger.warning("intervaltree not available; falling back to gffutils queries")
             self.interval_index = None
+        self._readthrough_gene_pairs: Set[FrozenSet[str]] = set()
+        self._readthrough_components_by_parent_name: Dict[str, List[List[GeneMetadata]]] = {}
+        self._build_readthrough_gene_pair_cache()
         # Fusions are rare, so populate the exon cache lazily in _get_cached_exons
         # rather than walking every gene at init. Uncomment to switch back to eager.
         # self._build_exon_cache()
@@ -980,24 +983,100 @@ class FusionDetector:
                 return True
         return False
 
+    def _is_readthrough_pair(self, gene1: Optional[str], gene2: Optional[str]) -> bool:
+        """Return whether the pair matches a readthrough parent/component or its two components."""
+        if not gene1 or not gene2:
+            return False
+        pair = frozenset((self.canonical_locus_name(gene1), self.canonical_locus_name(gene2)))
+        return pair in getattr(self, "_readthrough_gene_pairs", set())
+
+    def _build_readthrough_gene_pair_cache(self) -> None:
+        """Precompute recognized parent/component and component/component label pairs."""
+        if self.interval_index is None:
+            return
+        gene_metadata = self.interval_index.gene_metadata
+        for parent_id, components in self.interval_index.readthrough_gene_components.items():
+            parent = gene_metadata.get(parent_id)
+            parent_name = self.canonical_locus_name(parent.gene_name) if parent else None
+            component_names = sorted({
+                self.canonical_locus_name(component.gene_name)
+                for component in components
+                if component.gene_name
+            })
+            if parent_name:
+                self._readthrough_components_by_parent_name.setdefault(parent_name, []).append(components)
+                for component_name in component_names:
+                    self._readthrough_gene_pairs.add(frozenset((parent_name, component_name)))
+            for i, gene1 in enumerate(component_names):
+                for gene2 in component_names[i + 1:]:
+                    self._readthrough_gene_pairs.add(frozenset((gene1, gene2)))
+
+    def resolve_readthrough_gene_pair(self, gene1: Optional[str], gene2: Optional[str],
+                                      left_chr: str, left_pos: int,
+                                      right_chr: str, right_pos: int) -> Tuple[Optional[str], Optional[str]]:
+        """Replace an annotated readthrough parent label with its breakpoint-matched component."""
+        interval_index = self.interval_index
+        if interval_index is None or not gene1 or not gene2:
+            return gene1, gene2
+
+        canonical_gene1 = self.canonical_locus_name(gene1)
+        canonical_gene2 = self.canonical_locus_name(gene2)
+        breakpoints = ((left_chr, left_pos), (right_chr, right_pos))
+        readthrough_components = getattr(self, "_readthrough_components_by_parent_name", {})
+        for parent_name, replacing_gene1 in (
+                (canonical_gene1, True), (canonical_gene2, False)):
+            for components in readthrough_components.get(parent_name, []):
+                other_name = canonical_gene2 if replacing_gene1 else canonical_gene1
+                component_names = {
+                    self.canonical_locus_name(component.gene_name)
+                    for component in components
+                    if component.gene_name
+                }
+                partner_is_component = other_name in component_names
+                candidates = [
+                    component for component in components
+                    if component.gene_name
+                    and (not partner_is_component
+                         or self.canonical_locus_name(component.gene_name) != other_name)
+                ]
+                if not candidates or not any(
+                        chrom == component.chrom for chrom, _ in breakpoints for component in candidates):
+                    continue
+
+                def distance_to_breakpoint(component) -> float:
+                    distances = [
+                        0 if component.start <= pos <= component.end
+                        else min(abs(pos - component.start), abs(pos - component.end))
+                        for chrom, pos in breakpoints
+                        if chrom == component.chrom
+                    ]
+                    return min(distances) if distances else float("inf")
+
+                component = min(candidates, key=lambda item: (distance_to_breakpoint(item), item.gene_id))
+                component_name = self.canonical_locus_name(component.gene_name)
+                if replacing_gene1:
+                    return component_name, gene2
+                return gene1, component_name
+        return gene1, gene2
+
     def _apply_classification_and_filters(self, meta, flags, c1, p1, c2, p2,
                                           g1_name, r1, g2_name, r2,
                                           require_gene_names,
                                           max_intra_chr_distance):
         # classify
-        if g1_name and g2_name:
-            # compare resolved gene symbols for intragenic check
-            g1 = meta["left_gene"]
-            g2 = meta["right_gene"]
+        g1 = meta.get("left_gene")
+        g2 = meta.get("right_gene")
+        if self._is_readthrough_pair(g1, g2):
+            flags["class"] = "cis-SAGe"
+        elif g1_name and g2_name:
             if g1 == g2:
                 flags["class"] = "intragenic"
                 flags["is_valid"] = False
                 flags["reasons"].append(f"Intralocus (antisense/divergent) event at {g1}")
-            else:
-                if c1 == c2 and max_intra_chr_distance is not None:
-                    dist = abs(p2 - p1)
-                    if dist <= max_intra_chr_distance:
-                        flags["class"] = "cis-SAGe"
+            elif c1 == c2 and max_intra_chr_distance is not None:
+                dist = abs(p2 - p1)
+                if dist <= max_intra_chr_distance:
+                    flags["class"] = "cis-SAGe"
         else:
             if (r1 == "intergenic") or (r2 == "intergenic"):
                 flags["class"] = "intergenic"
@@ -1213,7 +1292,7 @@ class FusionDetector:
         with open(output_path, "w") as f:
             f.write("LeftGene\tLeftBiotype\tLeftScore\tLeftChromosome\tLeftBreakpoint\t"
                     "RightGene\tRightBiotype\tRightScore\tRightChromosome\tRightBreakpoint\t"
-                    "SupportingReads\tFusionName\tClass\tValid\tConfidence\tReasons\n")
+                    "SupportingReads\tFusionName\tClass\tConfidence\tReasons\n")
             for meta in sorted(self.fusion_metadata.values(), key=lambda x: -x.get("support", 0)):
                 # Gate 1: Confidence threshold
                 if meta.get("confidence", 0) < min_confidence:
@@ -1246,4 +1325,4 @@ class FusionDetector:
                 f.write(f"{left_gene}\t{left_biotype}\t{left_score:.2f}\t{left_chr}\t{left_pos}\t"
                         f"{right_gene}\t{right_biotype}\t{right_score:.2f}\t{right_chr}\t{right_pos}\t"
                         f"{meta.get('support', 0)}\t{fusion_name}\t{meta.get('class')}\t"
-                        f"{meta.get('is_valid')}\t{confidence:.3f}\t{reasons}\n")
+                        f"{confidence:.3f}\t{reasons}\n")

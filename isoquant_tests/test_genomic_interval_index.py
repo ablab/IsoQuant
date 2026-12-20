@@ -7,7 +7,8 @@
 import os
 import pytest
 import gffutils
-from unittest.mock import Mock, MagicMock, patch
+from types import SimpleNamespace
+from unittest.mock import Mock, MagicMock, call, patch
 
 from isoquant_lib.fusion.genomic_interval_index import GenomicIntervalIndex
 
@@ -61,6 +62,43 @@ class TestGenomicIntervalIndex:
                 # Verify we can retrieve the gene from the database
                 gene = self.gffutils_db[interval.data]
                 assert gene.featuretype == 'gene'
+
+    def test_readthrough_transcript_maps_overlapping_component_genes(self):
+        """Readthrough metadata uses exact tags and cached overlapping gene records."""
+        genes = [
+            SimpleNamespace(id="RT1", featuretype="gene", chrom="chr1", start=100, end=300,
+                            attributes={"gene_name": ["GENE1-GENE2"], "tag": ["readthrough_gene"]}),
+            SimpleNamespace(id="G1", featuretype="gene", chrom="chr1", start=110, end=180,
+                            attributes={"gene_name": ["GENE1"], "tag": ["basic"]}),
+            SimpleNamespace(id="G2", featuretype="gene", chrom="chr1", start=210, end=280,
+                            attributes={"gene_name": ["GENE2"], "tag": []}),
+            SimpleNamespace(id="ENSG00000300116", featuretype="gene", chrom="chr1", start=230, end=260,
+                            attributes={"gene_name": ["ENSG00000300116"], "tag": []}),
+            SimpleNamespace(id="G3", featuretype="gene", chrom="chr1", start=400, end=500,
+                            attributes={"gene_name": ["GENE3"], "tag": []}),
+        ]
+        transcripts = [
+            SimpleNamespace(id="RT1-201", featuretype="transcript", chrom="chr1", start=120, end=270,
+                            attributes={"gene_id": ["RT1"], "tag": ["basic", "readthrough_transcript"]}),
+            SimpleNamespace(id="RT1-202", featuretype="transcript", chrom="chr1", start=120, end=270,
+                            attributes={"gene_id": ["RT1"], "tag": ["readthrough_gene"]}),
+            SimpleNamespace(id="not-readthrough", featuretype="transcript", chrom="chr1", start=120, end=270,
+                            attributes={"gene_id": ["RT1"], "tag": ["readthrough_transcript_variant"]}),
+        ]
+        features = {"gene": genes, "transcript": transcripts, "exon": []}
+        mock_db = MagicMock()
+        mock_db.features_of_type.side_effect = lambda feature_type: iter(features[feature_type])
+        mock_db.__getitem__.side_effect = lambda feature_id: next(
+            feature for feature in genes if feature.id == feature_id
+        )
+
+        index = GenomicIntervalIndex(mock_db)
+
+        assert [gene.gene_id for gene in index.readthrough_gene_components["RT1"]] == ["G1", "G2"]
+        assert index.readthrough_gene_components["RT1"][0].gene_name == "GENE1"
+        assert index.readthrough_gene_components["RT1"][0].tags == ("basic",)
+        assert list(index.readthrough_gene_components) == ["RT1"]
+        assert mock_db.features_of_type.call_args_list.count(call("transcript")) == 1
 
     def test_exon_tree_building(self):
         """Test that exon trees are built correctly."""

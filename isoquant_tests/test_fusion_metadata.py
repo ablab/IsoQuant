@@ -206,6 +206,23 @@ class TestFusionMetadataGeneAssignment:
         assert meta["left_gene"] == "BRCA1"
         assert meta["right_gene"] == "TP53"
 
+    def test_readthrough_parent_is_replaced_before_biotype_assignment(self):
+        detector = FakeDetector()
+        detector.fusion_candidates = {
+            "BCL2L2-PABPN1--PABPN1": {"r1", "r2"}
+        }
+        detector.fusion_breakpoints = {
+            "BCL2L2-PABPN1--PABPN1": {("chr14", 23325186, "chr14", 23325227): 2}
+        }
+        detector.resolve_readthrough_gene_pair = lambda gene1, gene2, *args: ("BCL2L2", "PABPN1")
+
+        FusionMetadata(detector).process_all(min_support=1)
+
+        meta = detector.fusion_metadata["BCL2L2--PABPN1"]
+        assert meta["left_gene"] == "BCL2L2"
+        assert meta["right_gene"] == "PABPN1"
+        assert detector.fusion_metadata["BCL2L2--PABPN1"]["left_biotype"] == "protein_coding"
+
     def test_gene_assignment_handles_intergenic(self):
         """Intergenic genes should be preserved in assignment."""
         detector = FakeDetector()
