@@ -100,6 +100,26 @@ class TestGenomicIntervalIndex:
         assert list(index.readthrough_gene_components) == ["RT1"]
         assert mock_db.features_of_type.call_args_list.count(call("transcript")) == 1
 
+    def test_position_queries_use_cached_features(self):
+        gene = SimpleNamespace(
+            id="G1", featuretype="gene", chrom="chr1", start=100, end=200,
+            attributes={"gene_name": ["GENE1"], "tag": []},
+        )
+        exon = SimpleNamespace(
+            id="E1", featuretype="exon", chrom="chr1", start=120, end=150,
+            attributes={},
+        )
+        features = {"gene": [gene], "transcript": [], "exon": [exon]}
+        mock_db = MagicMock()
+        mock_db.features_of_type.side_effect = lambda feature_type: iter(features[feature_type])
+        mock_db.__getitem__.side_effect = AssertionError("Position queries must use cached features")
+
+        index = GenomicIntervalIndex(mock_db)
+
+        assert index.get_genes_at("chr1", 130) == [gene]
+        assert index.get_exons_at("chr1", 130) == [exon]
+        mock_db.__getitem__.assert_not_called()
+
     def test_exon_tree_building(self):
         """Test that exon trees are built correctly."""
         index = GenomicIntervalIndex(self.gffutils_db)
@@ -369,6 +389,7 @@ class TestGenomicIntervalIndex:
         index.db = mock_db
         index.gene_trees = {'chr1': mock_tree}
         index.exon_trees = {}
+        index.gene_features = {}
         # Make database lookups fail for invalid_gene_id
         mock_db.__getitem__ = Mock(side_effect=KeyError('invalid_gene_id'))
         genes = index.get_all_genes()

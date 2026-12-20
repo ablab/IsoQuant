@@ -26,6 +26,8 @@ class GenomicIntervalIndex:
         self.db = genedb
         self.gene_trees: dict = {}
         self.exon_trees: dict = {}
+        self.gene_features: Dict[str, Any] = {}
+        self.exon_features: Dict[str, Any] = {}
         self.gene_metadata: Dict[str, GeneMetadata] = {}
         self.readthrough_gene_components: Dict[str, List[GeneMetadata]] = {}
         self.chromosomes = set(chromosomes) if chromosomes else None
@@ -47,6 +49,7 @@ class GenomicIntervalIndex:
                 end = int(gene.end)
                 gene_id = gene.id
                 self.gene_trees[chrom][start:end+1] = gene_id
+                self.gene_features[gene_id] = gene
                 gene_names = self._attribute_values(gene, "gene_name")
                 self.gene_metadata[gene_id] = GeneMetadata(
                     gene_id=gene_id,
@@ -74,6 +77,7 @@ class GenomicIntervalIndex:
                 end = int(exon.end)
                 exon_id = exon.id
                 self.exon_trees[chrom][start:end+1] = exon_id
+                self.exon_features[exon_id] = exon
                 exon_count += 1
                 if exon_count % 50000 == 0:
                     logger.debug(f"  Indexed {exon_count} exons...")
@@ -184,15 +188,14 @@ class GenomicIntervalIndex:
             intervals = self.gene_trees[chrom][start:end]
         genes = []
         for iv in intervals:
-            try:
-                gene_id = iv.data
-                gene = self.db[gene_id]
+            gene_id = iv.data
+            gene = self.gene_features.get(gene_id)
+            if gene is not None:
                 genes.append(gene)
-            except Exception:
+            else:
                 logger.debug(
-                    "Failed to resolve gene %r from interval tree at %s:%s",
-                    iv.data, chrom, pos,
-                    exc_info=True,
+                    "Gene feature %r is missing from the interval index at %s:%s",
+                    gene_id, chrom, pos,
                 )
         return genes
 
@@ -208,15 +211,14 @@ class GenomicIntervalIndex:
             intervals = self.exon_trees[chrom][start:end]
         exons = []
         for iv in intervals:
-            try:
-                exon_id = iv.data
-                exon = self.db[exon_id]
+            exon_id = iv.data
+            exon = self.exon_features.get(exon_id)
+            if exon is not None:
                 exons.append(exon)
-            except Exception:
+            else:
                 logger.debug(
-                    "Failed to resolve exon %r from interval tree at %s:%s",
-                    iv.data, chrom, pos,
-                    exc_info=True,
+                    "Exon feature %r is missing from the interval index at %s:%s",
+                    exon_id, chrom, pos,
                 )
         return exons
 
@@ -233,31 +235,20 @@ class GenomicIntervalIndex:
         for chrom, tree in self.gene_trees.items():
             for interval in tree:
                 gene_id = interval.data
-                try:
-                    genes.append(self.db[gene_id])
-                except (KeyError, AttributeError, TypeError):
+                gene = self.gene_features.get(gene_id)
+                if gene is not None:
+                    genes.append(gene)
+                else:
                     logger.debug(
-                        "Failed to resolve gene feature for id %r on chromosome %s",
+                        "Gene feature %r is missing from the interval index on chromosome %s",
                         gene_id, chrom,
-                        exc_info=True,
                     )
         return genes
 
     def find_genes_by_name(self, gene_name: str) -> list:
         """Return all gene features whose gene_name attribute matches gene_name."""
-        matching_genes = []
-        for chrom, tree in self.gene_trees.items():
-            for interval in tree:
-                gene_id = interval.data
-                try:
-                    gene = self.db[gene_id]
-                    attrs = getattr(gene, "attributes", {}) or {}
-                    if attrs.get("gene_name", [None])[0] == gene_name:
-                        matching_genes.append(gene)
-                except (KeyError, AttributeError, TypeError):
-                    logger.debug(
-                        "Failed to evaluate gene %r on chromosome %s during name lookup",
-                        gene_id, chrom,
-                        exc_info=True,
-                    )
-        return matching_genes
+        return [
+            self.gene_features[gene_id]
+            for gene_id, metadata in self.gene_metadata.items()
+            if metadata.gene_name == gene_name
+        ]
