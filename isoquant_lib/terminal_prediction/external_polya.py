@@ -148,13 +148,14 @@ def reconcile_polya(polya_info: PolyAInfo, external_strand: Optional[str], exter
 
 def add_artificial_polya_site(polya_info: PolyAInfo, read_exons: List[Tuple[int, int]],
                               strand: Optional[str]) -> None:
-    """Mark a tail at the read end of the given genomic strand, unless the sequence already found one there."""
+    """Mark a tail at the read end of the given genomic strand, unless the sequence already found one there.
+    The site is the terminal exon base itself: novel mono-exonic models take it as their 3' end."""
     if has_polya_on_strand(polya_info, strand):
         return
     if strand == "+":
-        polya_info.external_polya_pos = read_exons[-1][1] + 1
+        polya_info.external_polya_pos = read_exons[-1][1]
     elif strand == "-":
-        polya_info.external_polyt_pos = read_exons[0][0] - 1
+        polya_info.external_polyt_pos = read_exons[0][0]
 
 
 def remove_artificial_polya_site(polya_info: PolyAInfo, strand: Optional[str]) -> None:

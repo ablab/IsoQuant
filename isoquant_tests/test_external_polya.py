@@ -209,14 +209,14 @@ class TestReconcile:
         assert _positions(info) == after
 
     @pytest.mark.parametrize("before, strand, after", [
-        (_polya(), "+", (401, -1, -1, -1)),
-        (_polya(), "-", (-1, 99, -1, -1)),
+        (_polya(), "+", (400, -1, -1, -1)),
+        (_polya(), "-", (-1, 100, -1, -1)),
         (_polya(int_a=390), "+", (-1, -1, 390, -1)),
         (_polya(ext_t=90), "-", (-1, 90, -1, -1)),
         (_polya(), None, (-1, -1, -1, -1)),
         # a tail at the other read end does not count
-        (_polya(ext_a=410), "-", (410, 99, -1, -1)),
-        (_polya(int_t=110), "+", (401, -1, -1, 110)),
+        (_polya(ext_a=410), "-", (410, 100, -1, -1)),
+        (_polya(int_t=110), "+", (400, -1, -1, 110)),
     ])
     def test_inject(self, before, strand, after):
         info = PolyAInfo(*before)
@@ -249,7 +249,7 @@ class TestAddPolyAInfo:
         alignment_info.add_polya_info(PolyAFinder(), PolyAFixer(1), external_strand="-")
         assert alignment_info.exons_changed is False
         assert alignment_info.read_exons == untrimmed_exons
-        assert _positions(alignment_info.polya_info) == (-1, untrimmed_exons[0][0] - 1, -1, -1)
+        assert _positions(alignment_info.polya_info) == (-1, untrimmed_exons[0][0], -1, -1)
 
     def test_no_tail_does_not_trim(self):
         alignment_info = self._alignment_info()
@@ -274,8 +274,8 @@ def _read_assignment(strand: str, mapped_strand: str, polya: tuple):
 class TestArtificialPolyA:
     @pytest.mark.parametrize("external, strand, before, after", [
         # side unknown: placed by the assigned strand, only when the sequence found nothing
-        (PRESENT_NO_HINT, "+", _polya(), (401, -1, -1, -1)),
-        (PRESENT_NO_HINT, "-", _polya(), (-1, 99, -1, -1)),
+        (PRESENT_NO_HINT, "+", _polya(), (400, -1, -1, -1)),
+        (PRESENT_NO_HINT, "-", _polya(), (-1, 100, -1, -1)),
         (PRESENT_NO_HINT, ".", _polya(), (-1, -1, -1, -1)),
         (PRESENT_NO_HINT, "-", _polya(ext_a=410), (410, -1, -1, -1)),
         # side known or no information: phase 2 does nothing
@@ -290,9 +290,9 @@ class TestArtificialPolyA:
         assert _positions(read_assignment.polya_info) == after
 
     @pytest.mark.parametrize("mode, strand, mapped_strand, after", [
-        (PolyATrimmed.stranded, "+", "-", (401, -1, -1, -1)),
+        (PolyATrimmed.stranded, "+", "-", (400, -1, -1, -1)),
         (PolyATrimmed.stranded, ".", "-", (-1, -1, -1, -1)),
-        (PolyATrimmed.all, ".", "-", (-1, 99, -1, -1)),
+        (PolyATrimmed.all, ".", "-", (-1, 100, -1, -1)),
         (PolyATrimmed.none, "+", "+", (-1, -1, -1, -1)),
     ])
     def test_existing_modes(self, mode, strand, mapped_strand, after):
@@ -308,15 +308,15 @@ class TestArtificialPolyA:
 
     @pytest.mark.parametrize("strand, before, after", [
         # full-length reads: the 3' end is the polyA site when no tail was found
-        ("+", _polya(), (401, -1, -1, -1)),
-        ("-", _polya(), (-1, 99, -1, -1)),
+        ("+", _polya(), (400, -1, -1, -1)),
+        ("-", _polya(), (-1, 100, -1, -1)),
         (".", _polya(), (-1, -1, -1, -1)),
         # a tail detected at the 3' end is kept
         ("+", _polya(int_a=380), (-1, -1, 380, -1)),
         ("-", _polya(int_t=110), (-1, -1, -1, 110)),
         # a genomic A-run at the 5' end does not replace the 3' site
-        ("-", _polya(int_a=380), (-1, 99, 380, -1)),
-        ("+", _polya(int_t=110), (401, -1, -1, 110)),
+        ("-", _polya(int_a=380), (-1, 100, 380, -1)),
+        ("+", _polya(int_t=110), (400, -1, -1, 110)),
         # a soft-clipped tail at the 5' end: the read comes from the other strand
         ("-", _polya(ext_a=410), (410, -1, -1, -1)),
         ("+", _polya(ext_t=90), (-1, 90, -1, -1)),
@@ -330,8 +330,8 @@ class TestArtificialPolyA:
         # an explicit --polya_trimmed source takes precedence over --fl_data
         (PolyATrimmed.flnc, NO_TAIL_FOUND, (-1, -1, -1, -1)),
         (PolyATrimmed.tag, UNKNOWN, (-1, -1, -1, -1)),
-        (PolyATrimmed.list, PRESENT_NO_HINT, (-1, 99, -1, -1)),
-        (PolyATrimmed.stranded, UNKNOWN, (-1, 99, -1, -1)),
+        (PolyATrimmed.list, PRESENT_NO_HINT, (-1, 100, -1, -1)),
+        (PolyATrimmed.stranded, UNKNOWN, (-1, 100, -1, -1)),
     ])
     def test_fl_data_with_polya_trimmed(self, mode, external, after):
         read_assignment = _read_assignment("-", "+", _polya())
@@ -369,7 +369,7 @@ def _assigner(models):
 def _detected(models, read_exons, strand: str) -> tuple:
     # the assignment of the same read when its tail is found in the sequence at the site the options add
     assigner, profile_constructor = _assigner(models)
-    site = _polya(ext_a=read_exons[-1][1] + 1) if strand == "+" else _polya(ext_t=read_exons[0][0] - 1)
+    site = _polya(ext_a=read_exons[-1][1]) if strand == "+" else _polya(ext_t=read_exons[0][0])
     profile = profile_constructor.construct_profiles(read_exons, PolyAInfo(*site), [])
     return _summary(assigner.assign_to_isoform("read", profile))
 
@@ -394,8 +394,8 @@ class TestSetPolyABeforeAssignment:
     """The site goes in before the profiles are built, on the predicted read strand."""
 
     @pytest.mark.parametrize("predicted, before, marked, after", [
-        ("+", _polya(), "+", (401, -1, -1, -1)),
-        ("-", _polya(), "-", (-1, 99, -1, -1)),
+        ("+", _polya(), "+", (400, -1, -1, -1)),
+        ("-", _polya(), "-", (-1, 100, -1, -1)),
         (None, _polya(), None, (-1, -1, -1, -1)),
         # a tail found at the 3' end needs no site
         ("+", _polya(int_a=380), None, (-1, -1, 380, -1)),
@@ -412,7 +412,7 @@ class TestSetPolyABeforeAssignment:
         read = _Read([(100, 200), (300, 400)], _polya())
         collector = _collector(PolyATrimmed.all)
         assert collector.set_polya_before_assignment(_predictor("+"), read, UNKNOWN, "-") == "-"
-        assert _positions(read.polya_info) == (-1, 99, -1, -1)
+        assert _positions(read.polya_info) == (-1, 100, -1, -1)
 
     @pytest.mark.parametrize("external, marked", [(PRESENT_NO_HINT, "-"), (UNKNOWN, None), (NO_TAIL_FOUND, None)])
     def test_external_tail_without_a_side(self, external, marked):
@@ -437,20 +437,20 @@ class TestSetPolyAAfterAssignment:
         return moved, _positions(read.polya_info)
 
     def test_predicted_strand_confirmed(self):
-        assert self._move(PolyATrimmed.none, "+", "+") == (False, (401, -1, -1, -1))
+        assert self._move(PolyATrimmed.none, "+", "+") == (False, (400, -1, -1, -1))
 
     def test_read_assigned_to_the_other_strand(self):
-        assert self._move(PolyATrimmed.none, "+", "-") == (True, (-1, 99, -1, -1))
+        assert self._move(PolyATrimmed.none, "+", "-") == (True, (-1, 100, -1, -1))
 
     def test_strand_not_predicted(self):
-        assert self._move(PolyATrimmed.none, None, "-") == (True, (-1, 99, -1, -1))
+        assert self._move(PolyATrimmed.none, None, "-") == (True, (-1, 100, -1, -1))
         assert self._move(PolyATrimmed.none, None, ".") == (False, (-1, -1, -1, -1))
 
     def test_predicted_site_dropped_for_unknown_strand(self):
         assert self._move(PolyATrimmed.stranded, "+", ".", fl_data=False) == (True, (-1, -1, -1, -1))
 
     def test_all_never_moves(self):
-        assert self._move(PolyATrimmed.all, "+", "-", fl_data=False) == (False, (401, -1, -1, -1))
+        assert self._move(PolyATrimmed.all, "+", "-", fl_data=False) == (False, (400, -1, -1, -1))
 
     def test_detected_tail_stays(self):
         assert self._move(PolyATrimmed.none, None, "+", polya=_polya(int_a=380)) == (False, (-1, -1, 380, -1))
