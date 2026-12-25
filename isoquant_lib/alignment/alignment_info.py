@@ -119,7 +119,8 @@ class AlignmentInfo:
         self.cage_hits = cage_finder.find_cage_peak(self.alignment)
 
     def add_polya_info(self, polya_finder, polya_fixer,
-                       external_strand: Optional[str] = None, external_no_tail: bool = False):
+                       external_strand: Optional[str] = None, external_no_tail: bool = False,
+                       chr_len: Optional[int] = None) -> None:
         # external_strand / external_no_tail: what --polya_trimmed tag:/list:/flnc: says about the read;
         # it overrides the sequence-based detection when the two disagree
         self.polya_info = polya_finder.detect_polya(self.alignment)
@@ -152,4 +153,6 @@ class AlignmentInfo:
             self.read_start = self.read_exons[0][0]
             self.read_end = self.read_exons[-1][1]
 
+        if chr_len is not None:
+            self.polya_info.clamp_to_chromosome(chr_len)
         add_artificial_polya_site(self.polya_info, self.read_exons, external_strand)

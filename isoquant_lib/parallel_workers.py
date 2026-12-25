@@ -278,9 +278,11 @@ def construct_models_in_parallel(sample, chr_id, chr_ids, saves_prefix, args,
     # Use chromosome-specific prefix for output files
     chr_prefix = sample.get_chr_prefix(chr_id)
 
+    chr_len = len(loader.chr_record) if loader.chr_record is not None else None
     if construct_models:
         tmp_gff_printer = GFFPrinter(sample.chr_fragment_dir, chr_prefix, exon_id_storage,
-                                     check_canonical=args.check_canonical)
+                                     check_canonical=args.check_canonical,
+                                     chr_len=chr_len)
     else:
         tmp_gff_printer = VoidTranscriptPrinter()
 
@@ -297,7 +299,8 @@ def construct_models_in_parallel(sample, chr_id, chr_ids, saves_prefix, args,
     if construct_models and args.genedb:
         tmp_extended_gff_printer = GFFPrinter(sample.chr_fragment_dir, chr_prefix, exon_id_storage,
                                               gtf_suffix=".extended_annotation.gtf",
-                                              check_canonical=args.check_canonical)
+                                              check_canonical=args.check_canonical,
+                                              chr_len=chr_len)
     else:
         tmp_extended_gff_printer = VoidTranscriptPrinter()
 

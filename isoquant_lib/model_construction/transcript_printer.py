@@ -9,15 +9,18 @@ import logging
 import os
 from collections import defaultdict
 from collections import namedtuple
+from typing import List, Optional, Tuple
 
 from isoquant_lib.common import max_range
-from isoquant_lib.gene_info import TranscriptModel, GeneInfo
+from isoquant_lib.gene_info import TranscriptModel, TranscriptModelType, GeneInfo
 
 logger = logging.getLogger('IsoQuant')
 
 
-def validate_exons(novel_exons):
-    return novel_exons == sorted(novel_exons) and all(0 < x[0] <= x[1] for x in novel_exons)
+def validate_exons(novel_exons: List[Tuple[int, int]], chr_len: Optional[int] = None) -> bool:
+    if novel_exons != sorted(novel_exons) or not all(0 < x[0] <= x[1] for x in novel_exons):
+        return False
+    return chr_len is None or all(x[1] <= chr_len for x in novel_exons)
 
 
 class VoidTranscriptPrinter:
@@ -34,7 +37,8 @@ class GFFPrinter:
     def __init__(self, outf_prefix, sample_name, exon_id_storage,
                  gtf_suffix=".transcript_models.gtf",
                  check_canonical=False,
-                 header=""):
+                 header="",
+                 chr_len: Optional[int] = None):
         self.model_fname = os.path.join(outf_prefix, sample_name + gtf_suffix)
         self.exon_id_storage = exon_id_storage
         self.printed_gene_ids = set()
@@ -44,6 +48,7 @@ class GFFPrinter:
             self.out_gff.flush()
 
         self.check_canonical = check_canonical
+        self.chr_len = chr_len
 
     def __del__(self):
         self.out_gff.close()
@@ -63,7 +68,9 @@ class GFFPrinter:
         gene_info_dict = {}
 
         for i, model in enumerate(transcript_model_storage):
-            if not validate_exons(model.exon_blocks):
+            # reference transcripts are reported as annotated, e.g. they may cross the origin of a circular genome
+            chr_len = None if model.transcript_type == TranscriptModelType.known else self.chr_len
+            if not validate_exons(model.exon_blocks, chr_len):
                 logger.warning("Transcript model %s has incorrect coordinates and will be ignored: %s" %
                                (model.transcript_id, str(model.exon_blocks)))
                 continue

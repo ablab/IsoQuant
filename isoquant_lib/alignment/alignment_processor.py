@@ -278,6 +278,7 @@ class AlignmentCollector:
         self.params = params
         self.genedb = genedb
         self.chr_record = chr_record
+        self.chr_len: Optional[int] = len(chr_record) if chr_record is not None else None
         self.illumina_bam = illumina_bam
         self.string_pools = string_pools
 
@@ -633,7 +634,8 @@ class AlignmentCollector:
         # so the tail is known before profiles are built and the read is assigned
         alignment_info.add_polya_info(self.polya_finder, self.polya_fixer,
                                       external_strand=resolve_external_strand(external_polya, mapped_strand),
-                                      external_no_tail=external_polya.status == ExternalPolyAStatus.no_tail)
+                                      external_no_tail=external_polya.status == ExternalPolyAStatus.no_tail,
+                                      chr_len=self.chr_len)
 
     def options_add_polya_sites(self) -> bool:
         # whether the options can mark a polyA site on reads without a tail found in the sequence

@@ -85,6 +85,13 @@ class PolyAInfo:
         self.internal_polya_pos = internal_polya_pos
         self.internal_polyt_pos = internal_polyt_pos
 
+    def clamp_to_chromosome(self, chr_len: int) -> None:
+        """Keep the sites within [1, chr_len]: a tail found in the clipped sequence may lie beyond the chromosome."""
+        for name in ("external_polya_pos", "external_polyt_pos", "internal_polya_pos", "internal_polyt_pos"):
+            position = getattr(self, name)
+            if position != -1:
+                setattr(self, name, min(max(1, position), chr_len))
+
 
 class PolyAFinder:
     def __init__(self, window_size=16, min_polya_fraction=0.75):
