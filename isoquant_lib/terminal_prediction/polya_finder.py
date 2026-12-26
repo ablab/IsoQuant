@@ -203,13 +203,15 @@ class PolyAFinder:
 
         # reverse position
         pos = to_check_end - pos - 1
-        if pos <= read_mapped_region_start:  # poly T starts to the left of first mapped base
-            shift = read_mapped_region_start - pos
-            reference_polyt_end = alignment.reference_start - shift
+        # as for polyA, report 1-based position of the transcript base next to the tail (reference_start is 0-based)
+        transcript_pos = pos + 1
+        if transcript_pos <= read_mapped_region_start:  # poly T ends before the first mapped base
+            shift = read_mapped_region_start - transcript_pos
+            reference_polyt_end = alignment.reference_start + 1 - shift
         else:
-            shift = pos - read_mapped_region_start
+            shift = transcript_pos - read_mapped_region_start
             ref_shift = move_ref_coord_alogn_alignment(alignment, shift)
-            reference_polyt_end = alignment.reference_start + ref_shift
+            reference_polyt_end = alignment.reference_start + 1 + ref_shift
             # logger.debug("shift: %d, ref shift: %d, reference: %d" % (shift, ref_shift, reference_polyt_end))
 
         logger.debug("PolyT found at position %d" % reference_polyt_end)
