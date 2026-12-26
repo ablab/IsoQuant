@@ -519,8 +519,8 @@ class PolyACounter(TerminalCounter):
                             transcript_id: str) -> int:
         exons = read_assignment.gene_info.all_isoforms_exons[transcript_id]
         if read_assignment.strand == '+':
-            return exons[-1][1] + 1
-        return exons[0][0] - 1
+            return exons[-1][1]
+        return exons[0][0]
 
 
 class TSSCounter(TerminalCounter):

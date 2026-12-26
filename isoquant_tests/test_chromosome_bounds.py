@@ -66,8 +66,10 @@ class TestSoftClippedPolyA:
         ((1, 1000), "-", "T" * 30, (1, 1000)),
         ((1, 1000), "-", "T" * 30 + "GCGCG", (1, 1000)),
         ((8001, 9000), "+", "A" * 30, (8001, 9000)),
+        ((8001, 9000), "-", "T" * 30, (8001, 9000)),
         # not at the chromosome end: the site is not changed
         ((8001, 9000), "+", "GCGCG" + "A" * 30, (8001, 9005)),
+        ((8001, 9000), "-", "T" * 30 + "GCGCG", (7996, 9000)),
     ])
     def test_model_within_chromosome(self, exon, strand, clipped, expected):
         aligned_len = exon[1] - exon[0] + 1
