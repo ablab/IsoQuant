@@ -120,6 +120,7 @@ class GraphBasedModelConstructor:
         self.read_assigner.assign_reads_to_models(read_assignment_storage)
         self.model_filter.filter_transcripts()
         self.model_filter.correct_transcript_splice_sites()
+        self.model_filter.filter_invalid_coordinates()
         # reassign reads
         self.read_assigner.assign_reads_to_models(read_assignment_storage)
         # hand reads shared between an FL-path model and an assignment-based known back

@@ -22,6 +22,17 @@ def validate_exons(novel_exons: list[tuple[int, int]], chr_len: int | None = Non
     return chr_len is None or all(x[1] <= chr_len for x in novel_exons)
 
 
+def validate_model_coordinates(model: TranscriptModel, chr_len: int | None) -> bool:
+    # Reference transcripts may cross the origin of a circular genome.
+    if model.transcript_type == TranscriptModelType.known:
+        chr_len = None
+    if validate_exons(model.exon_blocks, chr_len):
+        return True
+    logger.warning("Transcript model %s has incorrect coordinates and will be ignored: %s",
+                   model.transcript_id, model.exon_blocks)
+    return False
+
+
 class VoidTranscriptPrinter:
     def dump(self, transcript_model_constructor, transcript_model_storage=None):
         pass
@@ -67,11 +78,7 @@ class GFFPrinter:
         gene_info_dict = {}
 
         for i, model in enumerate(transcript_model_storage):
-            # reference transcripts are reported as annotated, e.g. they may cross the origin of a circular genome
-            chr_len = None if model.transcript_type == TranscriptModelType.known else self.chr_len
-            if not validate_exons(model.exon_blocks, chr_len):
-                logger.warning("Transcript model %s has incorrect coordinates and will be ignored: %s" %
-                               (model.transcript_id, str(model.exon_blocks)))
+            if not validate_model_coordinates(model, self.chr_len):
                 continue
             gene_id = model.gene_id
             gene_to_model_dict[gene_id].append(i)
