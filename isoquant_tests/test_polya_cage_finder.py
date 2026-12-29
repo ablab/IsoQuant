@@ -87,7 +87,7 @@ class TestPolyAFinder:
     def test_find_fake_t_head(self, alignment, expected):
         assert self.polya_finder.find_polyt_external(alignment) == expected
 
-    @pytest.mark.parametrize("aligned_tail", [0, 1, 2])
+    @pytest.mark.parametrize("aligned_tail", [0, 1, 2, 3])
     def test_tail_and_head_are_symmetric(self, aligned_tail):
         # both sites are the terminal transcript bases of 8001-9000, however many tail bases are aligned
         body = 'GC' * 500
@@ -96,6 +96,14 @@ class TestPolyAFinder:
         head = PolyAAlignment('head', [clip, match], 'T' * 30 + body, 8000 - aligned_tail, 9000)
         assert self.polya_finder.find_polya_external(tail) == 9000
         assert self.polya_finder.find_polyt_external(head) == 8001
+
+    def test_tail_and_head_at_clipped_window_limit(self):
+        # With 20 clipped transcript bases, the 33rd clipped base is needed to detect the tail.
+        body = 'GC' * 500
+        tail = PolyAAlignment('tail', [(0, 1000), (4, 50)], body + 'G' * 20 + 'A' * 30, 8000, 9000)
+        head = PolyAAlignment('head', [(4, 50), (0, 1000)], 'T' * 30 + 'C' * 20 + body, 8000, 9000)
+        assert self.polya_finder.find_polya_external(tail) == 9020
+        assert self.polya_finder.find_polyt_external(head) == 7981
 
     def test_tail_and_head_in_separate_exon(self):
         # the entire tail is aligned as an exon after a 100 bp intron
