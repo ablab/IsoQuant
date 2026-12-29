@@ -143,9 +143,9 @@ class GraphBasedModelConstructor:
                                             self.string_pools,
                                             match=IsoformMatch(MatchClassification.intergenic, string_pools=self.string_pools))
                 if model.strand == "-":
-                    polya_info = PolyAInfo(-1, model.exon_blocks[0][0], -1, -1)
+                    polya_info = PolyAInfo(-1, model.exon_blocks[0][0] - 1, -1, -1)
                 else:
-                    polya_info = PolyAInfo(model.exon_blocks[-1][1], -1, -1, -1)
+                    polya_info = PolyAInfo(model.exon_blocks[-1][1] + 1, -1, -1, -1)
 
                 assignment.polya_info = polya_info
                 assignment.cage_found = False
@@ -171,9 +171,9 @@ class GraphBasedModelConstructor:
             if model.transcript_type == TranscriptModelType.known:
                 continue
             if model.strand == "-":
-                polya_info = PolyAInfo(-1, model.exon_blocks[0][0], -1, -1)
+                polya_info = PolyAInfo(-1, model.exon_blocks[0][0] - 1, -1, -1)
             else:
-                polya_info = PolyAInfo(model.exon_blocks[-1][1], -1, -1, -1)
+                polya_info = PolyAInfo(model.exon_blocks[-1][1] + 1, -1, -1, -1)
 
             combined_profile = self.model_comparison_profile_constructor.construct_profiles(model.exon_blocks,
                                                                                             polya_info, [])

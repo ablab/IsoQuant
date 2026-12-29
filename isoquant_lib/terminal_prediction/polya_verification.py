@@ -29,7 +29,7 @@ def shift_polya(read_exons, exon_count, polya_pos):
             dist_to_polya += polya_pos - exon[0]
         else:
             dist_to_polya += interval_len(exon)
-    return read_exons[-exon_count - 1][1] + dist_to_polya
+    return read_exons[-exon_count - 1][1] + 1 + dist_to_polya
 
 
 # recalculate polyt site considering terminal exons are fake
@@ -47,7 +47,7 @@ def shift_polyt(read_exons, exon_count, polyt_pos):
             dist_to_polya += exon[1] - polyt_pos
         else:
             dist_to_polya += interval_len(exon)
-    return read_exons[exon_count][0] - dist_to_polya
+    return max(0, read_exons[exon_count][0] - 1 - dist_to_polya)
 
 
 class PolyAFixer:
@@ -78,12 +78,12 @@ class PolyAFixer:
         polya_exon_count = 0
         for i in range(len(read_exons)):
             exon = read_exons[-i - 1]
-            if exon[1] <= internal_polya_pos:
+            if exon[1] < internal_polya_pos:
                 break
             len_to_polya = internal_polya_pos - exon[0]
             if len_to_polya <= 0 or \
                     (len_to_polya <= self.params.max_fake_terminal_exon_len and
-                     exon[1] - internal_polya_pos > 2 * len_to_polya):
+                     exon[1] - internal_polya_pos + 1 > 2 * len_to_polya):
                 # more than 2/3 of the exon is polyA
                 polya_exon_count += 1
 
@@ -100,12 +100,12 @@ class PolyAFixer:
         polya_exon_count = 0
         for i in range(len(read_exons)):
             exon = read_exons[i]
-            if exon[0] >= internal_polyt_pos:
+            if exon[0] > internal_polyt_pos:
                 break
             len_to_polyt = exon[1] - internal_polyt_pos
             if len_to_polyt <= 0 or \
                     (len_to_polyt <= self.params.max_fake_terminal_exon_len and
-                     2 * len_to_polyt < internal_polyt_pos - exon[0]):
+                     2 * len_to_polyt < internal_polyt_pos - exon[0] + 1):
                 # more than 2/3 of the exon is polyT
                 polya_exon_count += 1
 
@@ -151,7 +151,7 @@ class PolyAVerifier:
 
     def verify_polya(self, isoform_exons, read_exons, polya_info, matching_events):
         assert polya_info.external_polya_pos != -1 or polya_info.internal_polya_pos != -1
-        isoform_end = isoform_exons[-1][1]
+        annotated_site = isoform_exons[-1][1] + 1
         event_to_remove = -1
         fake_terminal_exon_count = 0
         terminal_exon_misaligned = 0
@@ -173,7 +173,7 @@ class PolyAVerifier:
         if event_to_remove != -1:
             del matching_events[event_to_remove]
 
-        new_events = self.check_if_close(isoform_end, polya_info.external_polya_pos,  polya_info.internal_polya_pos,
+        new_events = self.check_if_close(annotated_site, polya_info.external_polya_pos,  polya_info.internal_polya_pos,
                                          matching_events, MatchEventSubtype.correct_polya_site_right)
         if new_events is not None:
             logger.debug("Original polyA looks good")
@@ -186,21 +186,19 @@ class PolyAVerifier:
         logger.debug("+ Corrected external %d, corrected internal %d" % (external_polya_pos, internal_polya_pos))
 
         if terminal_exon_misaligned:
-            # we believe isofrom end is a true polyA site
-            external_polya_pos = isoform_exons[-1][1]
-            internal_polya_pos = isoform_exons[-1][1]
+            external_polya_pos = internal_polya_pos = annotated_site
         else:
             matching_events, external_polya_pos, internal_polya_pos = \
                 self.detect_reference_exons_beyond_polya(isoform_exons, external_polya_pos, internal_polya_pos, matching_events)
 
-        new_events = self.check_if_close(isoform_end, external_polya_pos, internal_polya_pos,
+        new_events = self.check_if_close(annotated_site, external_polya_pos, internal_polya_pos,
                                          matching_events, MatchEventSubtype.correct_polya_site_right)
         if new_events is not None:
             logger.debug("Corrected polyA seems good")
             return new_events
 
         polya_pos = external_polya_pos if internal_polya_pos == -1 else internal_polya_pos
-        dist_to_polya = abs(polya_pos - isoform_end)
+        dist_to_polya = abs(polya_pos - annotated_site)
         logger.debug("+ Distance to polyA is %d" % dist_to_polya)
         if dist_to_polya > self.params.apa_delta:
             logger.debug("+ Seems like APA site")
@@ -212,7 +210,7 @@ class PolyAVerifier:
 
     def verify_polyt(self, isoform_exons, read_exons, polya_info, matching_events):
         assert polya_info.external_polyt_pos != -1 or polya_info.internal_polyt_pos != -1
-        isoform_start = isoform_exons[0][0]
+        annotated_site = isoform_exons[0][0] - 1
         event_to_remove = -1
         fake_terminal_exon_count = 0
         terminal_exon_misaligned = 0
@@ -234,7 +232,7 @@ class PolyAVerifier:
         if event_to_remove != -1:
             del matching_events[event_to_remove]
 
-        new_events = self.check_if_close(isoform_start, polya_info.external_polyt_pos, polya_info.internal_polyt_pos,
+        new_events = self.check_if_close(annotated_site, polya_info.external_polyt_pos, polya_info.internal_polyt_pos,
                                          matching_events, MatchEventSubtype.correct_polya_site_left)
         if new_events is not None:
             logger.debug("Orginal polyT seems good")
@@ -247,21 +245,19 @@ class PolyAVerifier:
         logger.debug("+ Corrected external %d, corrected internal %d" % (external_polyt_pos, internal_polyt_pos))
 
         if terminal_exon_misaligned:
-            # we believe isofrom end is a true polyT site
-            external_polyt_pos = isoform_exons[0][0]
-            internal_polyt_pos = isoform_exons[0][0]
+            external_polyt_pos = internal_polyt_pos = annotated_site
         else:
             matching_events, external_polyt_pos, internal_polyt_pos = \
                 self.detect_reference_exons_before_polyt(isoform_exons, external_polyt_pos, internal_polyt_pos, matching_events)
 
-        new_events = self.check_if_close(isoform_start, external_polyt_pos, internal_polyt_pos,
+        new_events = self.check_if_close(annotated_site, external_polyt_pos, internal_polyt_pos,
                                          matching_events, MatchEventSubtype.correct_polya_site_left)
         if new_events is not None:
             logger.debug("Corrected polyT seems good")
             return new_events
 
         polyt_pos = external_polyt_pos if internal_polyt_pos == -1 else internal_polyt_pos
-        dist_to_polyt = abs(polyt_pos - isoform_start)
+        dist_to_polyt = abs(polyt_pos - annotated_site)
         logger.debug("+ Distance to polyT is %d" % dist_to_polyt)
         if dist_to_polyt > self.params.apa_delta:
             logger.debug("+ Seems like APA site")
@@ -325,9 +321,8 @@ class PolyAVerifier:
             return matching_events, external_polya_pos, internal_polya_pos
 
         isoform_terminal_exon_length = intervals_total_length(isoform_exons[-terminal_exon_count:])
-        dist_to_external_polya = abs(isoform_exons[-terminal_exon_count - 1][1] - external_polya_pos)
-        dist_to_internal_polya = abs(isoform_exons[-terminal_exon_count - 1][1] - internal_polya_pos)
-        dist_to_polya = min(dist_to_external_polya, dist_to_internal_polya)
+        expected_site = isoform_exons[-terminal_exon_count - 1][1] + 1
+        dist_to_polya = min(abs(expected_site - pos) for pos in (external_polya_pos, internal_polya_pos) if pos != -1)
 
         if (isoform_terminal_exon_length <= self.params.max_fake_terminal_exon_len and
                 dist_to_polya <= self.params.max_fake_terminal_exon_len) or \
@@ -336,9 +331,9 @@ class PolyAVerifier:
             for i in range(terminal_exon_count):
                 isoform_region = (len(isoform_exons) - 2 - i, len(isoform_exons) - 2 - i)
                 matching_events.append(MatchEvent(MatchEventSubtype.terminal_exon_misalignment_right, isoform_region))
-            corrected_read_end = isoform_exons[-1][1]
-            logger.debug("+ Looks like missed terminal exons, shifting polyA: %d" % corrected_read_end)
-            return matching_events, corrected_read_end, corrected_read_end
+            corrected_site = isoform_exons[-1][1] + 1
+            logger.debug("+ Looks like missed terminal exons, shifting polyA: %d" % corrected_site)
+            return matching_events, corrected_site, corrected_site
 
         logger.debug("+ Reference short exons present but not ok")
         return matching_events, external_polya_pos, internal_polya_pos
@@ -355,9 +350,8 @@ class PolyAVerifier:
             return matching_events, external_polyt_pos, internal_polyt_pos
 
         isoform_terminal_exon_length = intervals_total_length(isoform_exons[:terminal_exon_count])
-        dist_to_external_polyt = abs(isoform_exons[terminal_exon_count][0] - external_polyt_pos)
-        dist_to_internal_polyt = abs(isoform_exons[terminal_exon_count][0] - internal_polyt_pos)
-        dist_to_polyt = min(dist_to_external_polyt, dist_to_internal_polyt)
+        expected_site = isoform_exons[terminal_exon_count][0] - 1
+        dist_to_polyt = min(abs(expected_site - pos) for pos in (external_polyt_pos, internal_polyt_pos) if pos != -1)
         # if it looks like we did not align last isoform exons
         if (isoform_terminal_exon_length <= self.params.max_fake_terminal_exon_len and
                 dist_to_polyt <= self.params.max_fake_terminal_exon_len) or \
@@ -365,16 +359,16 @@ class PolyAVerifier:
                  abs(isoform_terminal_exon_length - dist_to_polyt) <= self.params.delta):
             for i in range(terminal_exon_count):
                 matching_events.append(MatchEvent(MatchEventSubtype.terminal_exon_misalignment_left, (i, i)))
-            corrected_read_start = isoform_exons[0][0]
-            logger.debug("+ Looks like missed terminal exons, shifting polyT: %d" % corrected_read_start)
-            return matching_events, corrected_read_start, corrected_read_start
+            corrected_site = isoform_exons[0][0] - 1
+            logger.debug("+ Looks like missed terminal exons, shifting polyT: %d" % corrected_site)
+            return matching_events, corrected_site, corrected_site
 
         logger.debug("+ Reference short exons present but not ok")
         return matching_events, external_polyt_pos, internal_polyt_pos
 
-    def check_if_close(self, isoform_end, external_polya_pos, internal_polya_pos, matching_events, event_type):
-        dist_to_external_polya = abs(isoform_end - external_polya_pos) if external_polya_pos != -1 else math.inf
-        dist_to_internal_polya = abs(isoform_end - internal_polya_pos) if internal_polya_pos != -1 else math.inf
+    def check_if_close(self, annotated_site, external_polya_pos, internal_polya_pos, matching_events, event_type):
+        dist_to_external_polya = abs(annotated_site - external_polya_pos) if external_polya_pos != -1 else math.inf
+        dist_to_internal_polya = abs(annotated_site - internal_polya_pos) if internal_polya_pos != -1 else math.inf
 
         # polyA position is close, we are satisfied
         if dist_to_internal_polya <= self.params.apa_delta and dist_to_internal_polya <= dist_to_external_polya:

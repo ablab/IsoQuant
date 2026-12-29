@@ -132,6 +132,18 @@ def test_tss_counter_extracts_strand_aware_start(stub_model, tmp_path):
     assert counter.transcripts["T1"]["data"] == [105, 405]
 
 
+@pytest.mark.parametrize("strand, site", [("+", 16570), ("-", 0)])
+def test_polya_prediction_at_chromosome_boundary(stub_model, tmp_path, strand, site):
+    out = tmp_path / "boundary.tsv"
+    counter = tc.PolyACounter(_make_args(), str(out))
+    for _ in range(30):
+        counter.add_read_info(_make_read_assignment(strand=strand, polya_pos=site, exons=[(1, 16569)]))
+    counter.dump()
+    df = _read_tsv(out)
+    assert df["prediction"].tolist() == [site]
+    assert df["flag"].tolist() == ["Known"]
+
+
 def test_dump_empty_writes_header_only(stub_model, tmp_path):
     out = tmp_path / "empty.tsv"
     counter = tc.PolyACounter(_make_args(), str(out))
@@ -146,7 +158,7 @@ def test_dump_ungrouped_emits_one_row_per_peak(stub_model, tmp_path):
     out = tmp_path / "ungrouped.tsv"
     counter = tc.PolyACounter(_make_args(), str(out))
     # Cluster 30 reads tightly around 420 to form a clear peak that the stub
-    # model accepts; annotated end is exons[-1][1] = 400, so the peak is Novel.
+    # model accepts; annotated end is exon[-1][1]+1 = 401, so the peak is Novel.
     exons = [(100, 200), (300, 400)]
     for offset in range(30):
         counter.add_read_info(_make_read_assignment(
@@ -234,7 +246,7 @@ def test_flush_is_noop_for_grouped_counter(stub_model, tmp_path):
 def test_dump_flags_peak_as_known_within_tolerance(stub_model, tmp_path):
     out = tmp_path / "known.tsv"
     counter = tc.PolyACounter(_make_args(), str(out))
-    # Annotated polyA for strand '+' is exons[-1][1] = 400, so reads at 402
+    # Annotated polyA for strand '+' is exons[-1][1]+1 = 401, so reads at 402
     # land within ANNOTATION_TOLERANCE (10).
     exons = [(100, 200), (300, 400)]
     for _ in range(30):
@@ -324,7 +336,7 @@ def test_counts_for_peak_clamps_to_histogram_bounds():
     assert counter_cls._counts_for_peak(None, row) == sum([1, 2, 3, 4, 5])
 
 
-@pytest.mark.parametrize("strand,expected", [("+", 400), ("-", 100)])
+@pytest.mark.parametrize("strand,expected", [("+", 401), ("-", 99)])
 def test_polya_counter_annotated_position(stub_model, tmp_path, strand, expected):
     counter = tc.PolyACounter(_make_args(), str(tmp_path / "p.tsv"))
     read = _make_read_assignment(strand=strand,

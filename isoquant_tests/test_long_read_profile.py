@@ -15,6 +15,21 @@ from isoquant_lib.assignment.long_read_profiles import (
 )
 
 
+@pytest.mark.parametrize("features, polya, polyt, delta, expected", [
+    ([(300, 400), (401, 410), (411, 420)], 401, -1, 0, [1, 0, -2]),
+    ([(300, 400), (404, 410), (411, 420)], 401, -1, 3, [1, 0, -2]),
+    ([(280, 289), (290, 299), (300, 400)], -1, 299, 0, [-2, 0, 1]),
+    ([(280, 289), (290, 296), (300, 400)], -1, 299, 3, [-2, 0, 1]),
+])
+def test_polya_profile_tolerance(features, polya, polyt, delta, expected):
+    # A feature exactly delta bases from the site is still within tolerance.
+    read = [(300, 400)]
+    overlapping = OverlappingFeaturesProfileConstructor(features, (280, 420), delta=delta)
+    split = NonOverlappingFeaturesProfileConstructor(features, delta=delta)
+    assert overlapping.construct_exon_profile(read, polya, polyt).gene_profile == expected
+    assert split.construct_profile(read, polya, polyt).gene_profile == expected
+
+
 class TestOverlappingFeatureProfile:
     @pytest.mark.parametrize("known_features, gene_region, read_exons, polya_pos, polyt_pos, delta, expected_gene, expected_read",
                              [([(50, 60), (90, 110), (140, 180)], (0, 200), [(0, 49), (61, 89), (111, 139), (181, 200)],

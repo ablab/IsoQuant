@@ -180,7 +180,7 @@ def _convert_allinfo_line(line: str, outf: TextIO):
             tss_pos = exons[0][0] if strand == "+" else exons[-1][1]
             TSS = _format_coord(chr_id, tss_pos, tss_pos, strand)
         if "correct_polya_site" in events:
-            polya_pos = exons[-1][1] if strand == "+" else exons[0][0]
+            polya_pos = exons[-1][1] + 1 if strand == "+" else exons[0][0] - 1
             polyA = _format_coord(chr_id, polya_pos, polya_pos, strand)
 
     read_type = _assignment_type_to_read_type(cols[RI_ISOFORM_ASSIGNMENT_TYPE])
