@@ -11,11 +11,12 @@ from types import SimpleNamespace
 import pytest
 
 from isoquant_lib.alignment.alignment_info import AlignmentInfo
+from isoquant_lib.assignment.isoform_assignment import MatchEventSubtype
 from isoquant_lib.model_construction.assignment_based_constructor import AssignmentBasedConstructor
 from isoquant_lib.model_construction.transcript_printer import validate_exons
 from isoquant_lib.terminal_prediction.external_polya import add_artificial_polya_site
 from isoquant_lib.terminal_prediction.polya_finder import PolyAFinder, PolyAInfo
-from isoquant_lib.terminal_prediction.polya_verification import PolyAFixer
+from isoquant_lib.terminal_prediction.polya_verification import PolyAFixer, PolyAVerifier
 
 CHR_LEN = 16569  # human chrM
 READ_COUNT = 30
@@ -39,7 +40,7 @@ def _novel_monoexon_models(exon: Exon, polya_info: PolyAInfo) -> list[tuple[str,
 
 
 class TestTrimmedPolyA:
-    """--polya_trimmed: the site is marked at the read end, the model must end exactly there."""
+    """The site is outside the read, while the model ends at the last transcript base."""
 
     @pytest.mark.parametrize("exon, strand", [
         ((15570, CHR_LEN), "+"),   # chromosome end
@@ -50,9 +51,27 @@ class TestTrimmedPolyA:
     def test_model_matches_reads(self, exon, strand):
         polya_info = PolyAInfo(-1, -1, -1, -1)
         add_artificial_polya_site(polya_info, [exon], strand)
+        if strand == "+":
+            assert polya_info.external_polya_pos == exon[1] + 1
+        else:
+            assert polya_info.external_polyt_pos == exon[0] - 1
         models = _novel_monoexon_models(exon, polya_info)
         assert models == [(strand, [exon])]
         assert validate_exons(models[0][1])
+
+
+@pytest.mark.parametrize("strand, site, event_type", [
+    ("+", CHR_LEN + 1, MatchEventSubtype.correct_polya_site_right),
+    ("-", 0, MatchEventSubtype.correct_polya_site_left),
+])
+def test_exact_site_match_at_chromosome_boundary(strand, site, event_type):
+    exons = [(1, CHR_LEN)]
+    info = PolyAInfo(-1, -1, -1, -1)
+    add_artificial_polya_site(info, exons, strand)
+    verifier = PolyAVerifier(None, SimpleNamespace(apa_delta=0))
+    verify = verifier.verify_polya if strand == "+" else verifier.verify_polyt
+    events = verify(exons, exons, info, [])
+    assert [(e.event_type, e.event_info) for e in events] == [(event_type, site)]
 
 
 class TestSoftClippedPolyA:
@@ -79,6 +98,10 @@ class TestSoftClippedPolyA:
                                     reference_start=exon[0] - 1, reference_end=exon[1])
         alignment_info = AlignmentInfo(alignment)
         alignment_info.add_polya_info(PolyAFinder(), PolyAFixer(SimpleNamespace()), chr_len=CHR_LEN)
+        if strand == "+":
+            assert alignment_info.polya_info.external_polya_pos == expected[1] + 1
+        else:
+            assert alignment_info.polya_info.external_polyt_pos == expected[0] - 1
         models = _novel_monoexon_models(exon, alignment_info.polya_info)
         assert models == [(strand, [expected])]
         assert validate_exons(models[0][1], CHR_LEN)

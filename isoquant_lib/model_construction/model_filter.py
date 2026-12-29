@@ -225,9 +225,9 @@ class ModelFilter:
                     continue
 
                 if m.intron_path[0][0] == TerminalVertex.polyt:
-                    polya_info = PolyAInfo(-1, m.intron_path[0][1], -1, -1)
+                    polya_info = PolyAInfo(-1, m.intron_path[0][1] - 1, -1, -1)
                 elif m.intron_path[-1][0] == TerminalVertex.polya:
-                    polya_info = PolyAInfo(m.intron_path[-1][1], -1, -1, -1)
+                    polya_info = PolyAInfo(m.intron_path[-1][1] + 1, -1, -1, -1)
                 else:
                     polya_info = PolyAInfo(-1, -1, -1, -1)
                 combined_profile = profile_constructor.construct_profiles(m.exon_blocks, polya_info, [])

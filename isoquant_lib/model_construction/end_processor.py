@@ -145,17 +145,15 @@ class TranscriptEndProcessor:
         return None
 
     @staticmethod
-    def _confirmed_polya_pos(assignment: ReadAssignment, strand: str) -> int | None:
-        # Detected polyA cleavage site of a read, matching the trained-model
-        # domain (PolyACounter): only polyA-confirmed reads, at external_polya_pos
-        # ('+') / external_polyt_pos ('-'). None otherwise.
+    def _confirmed_polya_end(assignment: ReadAssignment, strand: str) -> int | None:
+        # Model histograms use inclusive exon boundaries, one base inside the site.
         info = getattr(assignment, 'polya_info', None)
         if not getattr(assignment, 'polyA_found', False) or info is None:
             return None
         if strand == '+' and info.external_polya_pos != -1:
-            return info.external_polya_pos
+            return info.external_polya_pos - 1
         if strand == '-' and info.external_polyt_pos != -1:
-            return info.external_polyt_pos
+            return info.external_polyt_pos + 1
         return None
 
     def _terminal_histograms(self, source_model: TranscriptModel,
@@ -163,7 +161,7 @@ class TranscriptEndProcessor:
             -> tuple[dict[int, list[ReadAssignment]], dict[int, list[ReadAssignment]]]:
         # Build genomic-left (start) and genomic-right (end) read-terminus maps
         # matching what each trained model was fit on:
-        #   - 3' polyA side: polyA-CONFIRMED reads at the detected cleavage site
+        #   - 3' polyA side: polyA-CONFIRMED reads at the adjacent exon base
         #     (so a low overall polyA rate naturally raises the support bar);
         #   - 5' TSS side: all stranded reads' alignment ends.
         # Unstranded -> alignment ends on both sides (no polyA orientation).
@@ -179,11 +177,11 @@ class TranscriptEndProcessor:
             if strand == '+':
                 if ex[0][0] < first_exon_right:           # 5' TSS (all reads)
                     start_reads[ex[0][0]].append(a)
-                pos = self._confirmed_polya_pos(a, '+')   # 3' polyA (confirmed)
+                pos = self._confirmed_polya_end(a, '+')   # 3' polyA (confirmed)
                 if pos is not None and pos > last_exon_left:
                     end_reads[pos].append(a)
             elif strand == '-':
-                pos = self._confirmed_polya_pos(a, '-')   # 3' polyA (confirmed)
+                pos = self._confirmed_polya_end(a, '-')   # 3' polyA (confirmed)
                 if pos is not None and pos < first_exon_right:
                     start_reads[pos].append(a)
                 if ex[-1][1] > last_exon_left:            # 5' TSS (all reads)

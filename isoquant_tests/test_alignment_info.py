@@ -98,7 +98,7 @@ class TestAlignmentInfo:
         alignment_info.add_polya_info(polya_finder, polya_fixer)
 
         assert alignment_info.exons_changed is True
-        assert alignment_info.polya_info.internal_polya_pos == read_end
+        assert alignment_info.polya_info.internal_polya_pos == read_end + 1
         assert alignment_info.polya_info.internal_polyt_pos == -1
         assert alignment_info.polya_info.external_polya_pos == -1
         assert alignment_info.polya_info.external_polyt_pos == -1

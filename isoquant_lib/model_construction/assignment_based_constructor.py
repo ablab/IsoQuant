@@ -165,7 +165,9 @@ class AssignmentBasedConstructor:
                 five_prime_pos = max([a.corrected_exons[-1][1] for a in clustered_reads[three_prime_pos]])
 
             strand = '+' if is_genomic_forward else '-'
-            coordinates = (five_prime_pos, three_prime_pos) if is_genomic_forward else (three_prime_pos, five_prime_pos)
+            # The cluster position is the first tail base, outside the exon.
+            coordinates = ((five_prime_pos, three_prime_pos - 1) if is_genomic_forward
+                           else (three_prime_pos + 1, five_prime_pos))
             new_transcript_id = TranscriptNaming.transcript_prefix + str(self.ctx.get_transcript_id())
             transcript_gene = (TranscriptNaming.novel_gene_prefix + self.gene_info.chr_id +
                                "_" + str(self.ctx.get_transcript_id()))

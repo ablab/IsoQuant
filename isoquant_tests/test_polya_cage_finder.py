@@ -64,14 +64,14 @@ class TestPolyAFinder:
         assert self.polya_finder.find_polya_external(alignment) == -1
 
     @pytest.mark.parametrize("alignment, expected",
-                             [(PolyAAlignment('aligned_segment1', TUPLES2, SEQ2, 51054, 63535), 63538),
-                              (PolyAAlignment('aligned_segment1', TUPLES3, SEQ2, 51054, 63535), 63538)])
+                             [(PolyAAlignment('aligned_segment1', TUPLES2, SEQ2, 51054, 63535), 63539),
+                              (PolyAAlignment('aligned_segment1', TUPLES3, SEQ2, 51054, 63535), 63539)])
     def test_find_a_tail(self, alignment, expected):
         assert self.polya_finder.find_polya_external(alignment) == expected
 
     @pytest.mark.parametrize("alignment, expected",
-                             [(PolyAAlignment('aligned_segment1', TUPLES4, SEQ2, 1000, 1300), 1300),
-                              (PolyAAlignment('aligned_segment2', TUPLES5, SEQ2, 1000, 1300), 1303)])
+                             [(PolyAAlignment('aligned_segment1', TUPLES4, SEQ2, 1000, 1300), 1301),
+                              (PolyAAlignment('aligned_segment2', TUPLES5, SEQ2, 1000, 1300), 1304)])
     def test_find_fake_a_tail(self, alignment, expected):
         assert self.polya_finder.find_polya_external(alignment) == expected
 
@@ -79,39 +79,39 @@ class TestPolyAFinder:
                              [PolyAAlignment('aligned_segment1', list(reversed(TUPLES2)), SEQ3, 51054, 63535),
                               PolyAAlignment('aligned_segment1', list(reversed(TUPLES3)), SEQ3, 51054, 63535)])
     def test_find_t_head(self, alignment):
-        assert self.polya_finder.find_polyt_external(alignment) == 51045
+        assert self.polya_finder.find_polyt_external(alignment) == 51044
 
     @pytest.mark.parametrize("alignment, expected",
-                             [(PolyAAlignment('aligned_segment1', list(reversed(TUPLES5)), SEQ4, 1000, 1300), 998),
-                              (PolyAAlignment('aligned_segment2', list(reversed(TUPLES6)), SEQ4, 1000, 1300), 998)])
+                             [(PolyAAlignment('aligned_segment1', list(reversed(TUPLES5)), SEQ4, 1000, 1300), 997),
+                              (PolyAAlignment('aligned_segment2', list(reversed(TUPLES6)), SEQ4, 1000, 1300), 997)])
     def test_find_fake_t_head(self, alignment, expected):
         assert self.polya_finder.find_polyt_external(alignment) == expected
 
     @pytest.mark.parametrize("aligned_tail", [0, 1, 2, 3])
     def test_tail_and_head_are_symmetric(self, aligned_tail):
-        # both sites are the terminal transcript bases of 8001-9000, however many tail bases are aligned
+        # both sites are immediately outside the transcript at 8001-9000
         body = 'GC' * 500
         match, clip = (0, 1000 + aligned_tail), (4, 30 - aligned_tail)
         tail = PolyAAlignment('tail', [match, clip], body + 'A' * 30, 8000, 9000 + aligned_tail)
         head = PolyAAlignment('head', [clip, match], 'T' * 30 + body, 8000 - aligned_tail, 9000)
-        assert self.polya_finder.find_polya_external(tail) == 9000
-        assert self.polya_finder.find_polyt_external(head) == 8001
+        assert self.polya_finder.find_polya_external(tail) == 9001
+        assert self.polya_finder.find_polyt_external(head) == 8000
 
     def test_tail_and_head_at_clipped_window_limit(self):
         # With 20 clipped transcript bases, the 33rd clipped base is needed to detect the tail.
         body = 'GC' * 500
         tail = PolyAAlignment('tail', [(0, 1000), (4, 50)], body + 'G' * 20 + 'A' * 30, 8000, 9000)
         head = PolyAAlignment('head', [(4, 50), (0, 1000)], 'T' * 30 + 'C' * 20 + body, 8000, 9000)
-        assert self.polya_finder.find_polya_external(tail) == 9020
-        assert self.polya_finder.find_polyt_external(head) == 7981
+        assert self.polya_finder.find_polya_external(tail) == 9021
+        assert self.polya_finder.find_polyt_external(head) == 7980
 
     def test_tail_and_head_in_separate_exon(self):
         # the entire tail is aligned as an exon after a 100 bp intron
         body = 'GC' * 500
         tail = PolyAAlignment('tail', [(0, 1000), (3, 100), (0, 30)], body + 'A' * 30, 8000, 9130)
         head = PolyAAlignment('head', [(0, 30), (3, 100), (0, 1000)], 'T' * 30 + body, 7870, 9000)
-        assert self.polya_finder.find_polya_internal(tail) == 9000
-        assert self.polya_finder.find_polyt_internal(head) == 8001
+        assert self.polya_finder.find_polya_internal(tail) == 9001
+        assert self.polya_finder.find_polyt_internal(head) == 8000
 
     @pytest.mark.parametrize("seq, expected",
                              [('TTTATATTGGTATTTTGCC', -1),

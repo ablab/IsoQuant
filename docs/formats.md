@@ -318,7 +318,7 @@ Both files share the same layout. Tab-separated values, the columns are:
 * `chromosome` - chromosome ID;
 * `transcript_id` - reference transcript the site was predicted for;
 * `gene_id` - reference gene ID;
-* `prediction` - genomic coordinate of the predicted terminal site;
+* `prediction` - genomic coordinate of the predicted terminal site (following the last exon base);
 * `counts` - number of reads supporting the predicted site (reads whose terminal position falls within the peak window);
 * `flag` - `Known` if the predicted site is within 10 bp of the annotated transcript end, `Novel` otherwise.
 

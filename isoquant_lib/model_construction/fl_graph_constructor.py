@@ -109,9 +109,9 @@ class GraphBasedConstructor:
             reference_isoform = None
             # check if new transcript matches a reference one
             if intron_path[0][0] == TerminalVertex.polyt:
-                polya_info = PolyAInfo(-1, intron_path[0][1], -1, -1)
+                polya_info = PolyAInfo(-1, intron_path[0][1] - 1, -1, -1)
             elif intron_path[-1][0] == TerminalVertex.polya:
-                polya_info = PolyAInfo(intron_path[-1][1], -1, -1, -1)
+                polya_info = PolyAInfo(intron_path[-1][1] + 1, -1, -1, -1)
             else:
                 polya_info = PolyAInfo(-1, -1, -1, -1)
             combined_profile = self.profile_constructor.construct_profiles(novel_exons, polya_info, [])

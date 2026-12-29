@@ -468,7 +468,7 @@ class IntronGraph:
 
     def _admissible_predictions(self, introns: list,
                                 predictions: list[tuple[str, int]] | None,
-                                read_end: bool) -> dict:
+                                read_end: bool, is_polya: bool = False) -> dict:
         """Map each graph intron to the predicted terminal positions it may use.
 
         A prediction was computed for one reference transcript, but a gene block
@@ -498,6 +498,10 @@ class IntronGraph:
         intron_set = set(introns)
         gene_terminals = self._gene_terminal_introns(read_end)
         for transcript_id, position in predictions:
+            # Graph vertices are inclusive exon bases. TSS predictions already
+            # use this convention, polyA/T predictions are one base outside.
+            if is_polya:
+                position += -1 if read_end else 1
             gene_id = self.gene_info.gene_id_map.get(transcript_id)
             if gene_id is None:
                 continue
@@ -521,7 +525,7 @@ class IntronGraph:
         # never emit fewer terminal vertices than clustering alone.
 
         # Predictions usable per intron on this side (see _admissible_predictions).
-        polya_admissible = self._admissible_predictions(introns, self.polya_predictions, read_end)
+        polya_admissible = self._admissible_predictions(introns, self.polya_predictions, read_end, is_polya=True)
         tss_admissible = self._admissible_predictions(introns, self.tss_predictions, read_end)
 
         # Step 1: polyA / polyT confirmed terminal positions per intron.

@@ -81,11 +81,11 @@ def _one_gene_graph(intron, apa_delta=10, polya_predictions=None, tss_prediction
 def test_attach_side_3prime_readend_refines_with_polya_not_tss():
     # read_end=True is the genomic 3' side: a TerminalVertex.read_end position must be
     # refined toward the polyA predictions, never the (5') TSS predictions.
-    # Place the read-end cluster at 1005, equidistant from polya (1000) and tss
+    # Place the read-end cluster at 1005, equidistant from the exon end (polyA site 1001) and tss
     # (1010); the chosen target tells us which set was used.
     intron = (100, 200)
     g = _one_gene_graph(intron, apa_delta=10,
-                        polya_predictions=[("T", 1000)], tss_predictions=[("T", 1010)])
+                        polya_predictions=[("T", 1001)], tss_predictions=[("T", 1010)])
     # No polyA-confirmed vertices; one read-end cluster at 1005.
     g.cluster_polya_positions = lambda positions, i, read_end: {}
     g.cluster_terminal_positions = lambda extra, read_end, cutoff: {1005: 4}
@@ -98,6 +98,15 @@ def test_attach_side_3prime_readend_refines_with_polya_not_tss():
     assert (TerminalVertex.read_end, 1000) in vertices    # snapped to polyA prediction
     assert (TerminalVertex.read_end, 1010) not in vertices  # NOT the TSS prediction
     assert (TerminalVertex.read_end, 1005) not in vertices  # and it was refined, not left raw
+
+
+def test_polyt_prediction_at_zero_refines_to_first_exon_base():
+    intron = (100, 200)
+    g = _one_gene_graph(intron, polya_predictions=[("T", 0)])
+    g.cluster_polya_positions = lambda positions, i, read_end: {5: 4}
+    g.cluster_terminal_positions = lambda extra, read_end, cutoff: {}
+    g._attach_side([intron], {intron: {5: 4}}, {intron: {}}, read_end=False)
+    assert g.incoming_edges[intron] == {(TerminalVertex.polyt, 1)}
 
 
 # -- prediction admissibility (regression for issue #415) ----------------------
