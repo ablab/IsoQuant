@@ -156,6 +156,20 @@ def convert_to_allinfo(read_info_path: str, output_path: str):
             _convert_allinfo_line(line, outf)
 
 
+def _polya_position(events: str, exons: list, strand: str) -> int | None:
+    """Prefer the reported site, which can differ from the aligned read end."""
+    for event in events.split(","):
+        name, separator, value = event.partition(":")
+        if name not in ("correct_polya_site_right", "correct_polya_site_left", "correct_polya_site"):
+            continue
+        if separator:
+            return int(value) if value.isdecimal() else None
+        # Older records may carry only the event name.
+        if exons:
+            return exons[-1][1] + 1 if strand == "+" else exons[0][0] - 1
+    return None
+
+
 def _convert_allinfo_line(line: str, outf: TextIO):
     cols = line.rstrip("\n").split("\t")
     if len(cols) < 18:
@@ -174,14 +188,11 @@ def _convert_allinfo_line(line: str, outf: TextIO):
     # Reconstruct TSS/polyA from events
     events = cols[RI_ASSIGNMENT_EVENTS]
     TSS = "NoTSS"
-    polyA = "NoPolyA"
-    if exons:
-        if "terminal_site_match_left" in events or "tss_match" in events:
-            tss_pos = exons[0][0] if strand == "+" else exons[-1][1]
-            TSS = _format_coord(chr_id, tss_pos, tss_pos, strand)
-        if "correct_polya_site" in events:
-            polya_pos = exons[-1][1] + 1 if strand == "+" else exons[0][0] - 1
-            polyA = _format_coord(chr_id, polya_pos, polya_pos, strand)
+    if exons and ("terminal_site_match_left" in events or "tss_match" in events):
+        tss_pos = exons[0][0] if strand == "+" else exons[-1][1]
+        TSS = _format_coord(chr_id, tss_pos, tss_pos, strand)
+    polya_pos = _polya_position(events, exons, strand)
+    polyA = _format_coord(chr_id, polya_pos, polya_pos, strand) if polya_pos is not None else "NoPolyA"
 
     read_type = _assignment_type_to_read_type(cols[RI_ISOFORM_ASSIGNMENT_TYPE])
 
