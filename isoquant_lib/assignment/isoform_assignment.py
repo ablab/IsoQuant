@@ -7,7 +7,6 @@
 
 import logging
 from copy import copy
-from typing import Optional
 from enum import Enum, unique
 from isoquant_lib.common import junctions_from_blocks
 from isoquant_lib.utils.id_policy import SimpleIDDistributor
@@ -845,7 +844,7 @@ class ReadAssignment:
         self.intron_gene_profile = []
 
     @property
-    def corrected_polya_info(self) -> Optional[PolyAInfo]:
+    def corrected_polya_info(self) -> PolyAInfo | None:
         """Tail calls in corrected-exon coordinates, preserving which tails were detected."""
         info = self.polya_info
         attrs = self.additional_attributes
