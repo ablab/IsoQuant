@@ -32,7 +32,7 @@ from isoquant_lib.common import CANONICAL_FWD_SITES, CANONICAL_REV_SITES
 logger = logging.getLogger('IsoQuant')
 
 
-@dataclass  # not slots=True: CI runs Python 3.8
+@dataclass
 class SpliceSiteCase:
     """Per-splice-site accumulator: whether the boundary is an exon end, the
     histogram of per-read deleted-base counts in the adjacent window, and the
