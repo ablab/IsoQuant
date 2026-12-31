@@ -90,21 +90,21 @@ def test_closest_inward_greater_and_less():
     assert f([30, 20, 10], 5, False) is None
 
 
-def test_confirmed_polya_pos_plus_and_minus():
-    f = TranscriptEndProcessor._confirmed_polya_pos
-    assert f(_make_read_assignment(strand="+", polya_pos=500), "+") == 500
-    assert f(_make_read_assignment(strand="-", polya_pos=120), "-") == 120
+def test_confirmed_polya_end_plus_and_minus():
+    f = TranscriptEndProcessor._confirmed_polya_end
+    assert f(_make_read_assignment(strand="+", polya_pos=501), "+") == 500
+    assert f(_make_read_assignment(strand="-", polya_pos=119), "-") == 120
 
 
-def test_confirmed_polya_pos_requires_polya_found():
+def test_confirmed_polya_end_requires_polya_found():
     a = _make_read_assignment(strand="+", polya_pos=500, polyA_found=False)
-    assert TranscriptEndProcessor._confirmed_polya_pos(a, "+") is None
+    assert TranscriptEndProcessor._confirmed_polya_end(a, "+") is None
 
 
-def test_confirmed_polya_pos_missing_strand_field_returns_none():
+def test_confirmed_polya_end_missing_strand_field_returns_none():
     # '+' read carries external_polya_pos but external_polyt_pos == -1
     a = _make_read_assignment(strand="+", polya_pos=500)
-    assert TranscriptEndProcessor._confirmed_polya_pos(a, "-") is None
+    assert TranscriptEndProcessor._confirmed_polya_end(a, "-") is None
 
 
 # -- _terminal_model ----------------------------------------------------------
@@ -168,7 +168,7 @@ def test_derive_alternative_end_models_known_source(monkeypatch, stub_models):
     monkeypatch.setattr(ep_mod, "detect_peaks", _fake_detect)
     source = _model([(100, 200), (300, 400)], strand="+",
                     ttype=TranscriptModelType.known, tid="ENST1")
-    reads = [_make_read_assignment(strand="+", polya_pos=500, exons=[(100, 200), (300, 500)])
+    reads = [_make_read_assignment(strand="+", polya_pos=501, exons=[(100, 200), (300, 500)])
              for _ in range(20)]
 
     out = c.derive_alternative_end_models(source, reads)

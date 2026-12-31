@@ -10,7 +10,6 @@ from bisect import bisect_left, bisect_right
 from collections import defaultdict, OrderedDict
 from enum import Enum, unique
 from functools import partial
-from typing import List, Optional, Set
 
 from isoquant_lib.assignment.isoform_assignment import (
     MatchEventSubtype,
@@ -241,7 +240,7 @@ class AbstractCounter:
         pool = self.string_pools.get_read_group_pool(self.group_index)
         return [pool.get_str(i) for i in range(len(pool))]
 
-    def _get_column_order(self) -> Optional[List[str]]:
+    def _get_column_order(self) -> list[str] | None:
         """Column order for grouped matrices: input order for file_name grouping, else None (sorted)."""
         if self.string_pools is None:
             return None
@@ -1193,7 +1192,7 @@ class IntronRetentionCounter(ProfileFeatureCounter):
             return
 
         retained = self._retained_feature_indices(read_assignment)
-        spliced: Set[int] = set()
+        spliced: set[int] = set()
         for i, value in enumerate(read_assignment.intron_gene_profile):
             if value == 1 and read_assignment.strand in property_map[i].strand and i not in retained:
                 spliced.add(i)
@@ -1215,7 +1214,7 @@ class IntronRetentionCounter(ProfileFeatureCounter):
         return feature_id
 
     @staticmethod
-    def _retained_feature_indices(read_assignment) -> Set[int]:
+    def _retained_feature_indices(read_assignment) -> set[int]:
         """Gene intron feature indices retained by the read in any of its isoform matches."""
         gene_info = read_assignment.gene_info
         # coords -> gene intron feature index, built once per gene_info and shared
@@ -1225,7 +1224,7 @@ class IntronRetentionCounter(ProfileFeatureCounter):
             feature_index = {coords: i for i, coords in enumerate(gene_info.intron_profiles.features)}
             gene_info._intron_feature_index = feature_index
 
-        retained: Set[int] = set()
+        retained: set[int] = set()
         for match in read_assignment.isoform_matches:
             if match.assigned_transcript is None:
                 continue

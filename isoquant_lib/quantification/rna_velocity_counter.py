@@ -24,7 +24,6 @@ import csv
 import logging
 import os
 from enum import Enum
-from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -123,9 +122,9 @@ class RNAVelocityCounter(AbstractCounter):
         # strings: a chromosome's worth of (cell, gene) pairs is millions of keys
         # in a single-cell run, and two ints are far cheaper than two strings.
         # Resolved back to strings once, in dump().
-        self.spliced: Dict[Tuple[int, int], int] = {}
-        self.unspliced: Dict[Tuple[int, int], int] = {}
-        self.ambiguous: Dict[Tuple[int, int], int] = {}
+        self.spliced: dict[tuple[int, int], int] = {}
+        self.unspliced: dict[tuple[int, int], int] = {}
+        self.ambiguous: dict[tuple[int, int], int] = {}
         self._tallies = {SplicingStatus.spliced: self.spliced,
                          SplicingStatus.unspliced: self.unspliced,
                          SplicingStatus.ambiguous: self.ambiguous}
@@ -144,7 +143,7 @@ class RNAVelocityCounter(AbstractCounter):
     def add_unaligned(self, n_reads: int = 1) -> None:
         return
 
-    def _get_group_id(self, read_assignment: ReadAssignment) -> Optional[int]:
+    def _get_group_id(self, read_assignment: ReadAssignment) -> int | None:
         # A read with no barcode has no cell to be counted against. The feature
         # counters give it the UNASSIGNED_GROUP_NAME bucket like any other group;
         # velocity output is per cell and 'NA' is not a cell, so it is dropped
@@ -175,7 +174,7 @@ class RNAVelocityCounter(AbstractCounter):
         return cell_id == UNASSIGNED_GROUP_NAME
 
     @staticmethod
-    def _get_gene_id(read_assignment: ReadAssignment) -> Optional[int]:
+    def _get_gene_id(read_assignment: ReadAssignment) -> int | None:
         # Inconsistent reads may carry a match with no gene at all (e.g. the
         # quick_mode exit of match_inconsistent), so take the first match that
         # actually names a gene, as the feature counters do.
@@ -185,7 +184,7 @@ class RNAVelocityCounter(AbstractCounter):
         return None
 
     @staticmethod
-    def _match_status(match: IsoformMatch) -> Optional[SplicingStatus]:
+    def _match_status(match: IsoformMatch) -> SplicingStatus | None:
         """Splicing verdict for one read-to-isoform match, or None if undecidable."""
         # Read lies inside an intron -- pre-mRNA, whatever else it looks like.
         if match.match_classification == MatchClassification.genic_intron:
@@ -197,7 +196,7 @@ class RNAVelocityCounter(AbstractCounter):
         return SplicingStatus.spliced
 
     @classmethod
-    def _read_status(cls, read_assignment: ReadAssignment) -> Optional[SplicingStatus]:
+    def _read_status(cls, read_assignment: ReadAssignment) -> SplicingStatus | None:
         """Aggregate per-match verdicts into one status for the read.
 
         A read that retains an intron against every isoform it matched is
@@ -205,7 +204,7 @@ class RNAVelocityCounter(AbstractCounter):
         does both is ambiguous -- it is genuinely compatible with either model,
         which is what velocyto's third category is for.
         """
-        statuses: List[SplicingStatus] = []
+        statuses: list[SplicingStatus] = []
         for match in read_assignment.isoform_matches:
             if match.assigned_gene_id is None:
                 continue
@@ -220,7 +219,7 @@ class RNAVelocityCounter(AbstractCounter):
             return SplicingStatus.spliced
         return SplicingStatus.ambiguous
 
-    def add_read_info(self, read_assignment: Optional[ReadAssignment] = None) -> None:
+    def add_read_info(self, read_assignment: ReadAssignment | None = None) -> None:
         if read_assignment is None:
             return
         if read_assignment.assignment_type not in ACCEPTED_ASSIGNMENT_TYPES:

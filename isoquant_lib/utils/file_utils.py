@@ -12,7 +12,6 @@ import re
 import shutil
 import sys
 from collections import defaultdict
-from typing import Dict, List, Optional
 
 from isoquant_lib.common import rreplace
 from isoquant_lib.utils.error_codes import IsoQuantExitCode
@@ -107,7 +106,7 @@ def check_file_exists(file_path: str, description: str):
         sys.exit(IsoQuantExitCode.INPUT_FILE_NOT_FOUND)
 
 
-def read_stats_tsv(file_name: Optional[str], stats: Optional[Dict[str, int]] = None) -> Dict[str, int]:
+def read_stats_tsv(file_name: str | None, stats: dict[str, int] | None = None) -> dict[str, int]:
     """Read one of the two-column "name<TAB>count" stat files the stages write.
 
     Counts are added to stats when one is given, so the per-chunk files of a stage can
@@ -132,7 +131,7 @@ def read_stats_tsv(file_name: Optional[str], stats: Optional[Dict[str, int]] = N
 
 
 
-def merge_file_list(fname: str, label: str, chr_ids, fragment_dir: Optional[str] = None) -> List[str]:
+def merge_file_list(fname: str, label: str, chr_ids, fragment_dir: str | None = None) -> list[str]:
     # Per-chromosome files are written as "<label>_<chr_id><rest>" (see
     # SampleData.get_chr_prefix). The label prefixes the *basename*, so insert
     # "_<chr_id>" right after it there. Using rreplace on the whole path would
@@ -155,7 +154,7 @@ def merge_file_list(fname: str, label: str, chr_ids, fragment_dir: Optional[str]
 
 
 def merge_files(file_name, label, chr_ids, merged_file_handler, copy_header=True, header_lines=None,
-                remove_inputs: bool = True, fragment_dir: Optional[str] = None) -> List[str]:
+                remove_inputs: bool = True, fragment_dir: str | None = None) -> list[str]:
     """Concatenate the per-chromosome fragments of file_name into merged_file_handler.
 
     Returns the fragment names; with remove_inputs=False they are kept, so the caller can
@@ -183,7 +182,7 @@ def merge_files(file_name, label, chr_ids, merged_file_handler, copy_header=True
 
 
 def merge_counts(counter, label, chr_ids, unaligned_reads=0, remove_inputs: bool = True,
-                 fragment_dir: Optional[str] = None) -> List[str]:
+                 fragment_dir: str | None = None) -> list[str]:
     """Merge the per-chromosome counts and stats rows of counter into its output file.
 
     The .usable fragments are not touched here: load_usable_fragments reads them right
@@ -213,13 +212,13 @@ def merge_counts(counter, label, chr_ids, unaligned_reads=0, remove_inputs: bool
     return consumed
 
 
-def usable_fragment_list(counter, label, chr_ids, fragment_dir: Optional[str] = None) -> List[str]:
+def usable_fragment_list(counter, label, chr_ids, fragment_dir: str | None = None) -> list[str]:
     if not counter.usable_file_name:
         return []
     return merge_file_list(counter.usable_file_name, label, chr_ids, fragment_dir)
 
 
-def load_usable_fragments(counter, label, chr_ids, fragment_dir: Optional[str] = None) -> List[str]:
+def load_usable_fragments(counter, label, chr_ids, fragment_dir: str | None = None) -> list[str]:
     """Load the per-chromosome usable-read counts (TPM normalisation) into counter.
 
     Returns the fragment names, which the caller removes once finalize is done.

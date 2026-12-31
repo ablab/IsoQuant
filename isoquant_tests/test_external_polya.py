@@ -235,13 +235,13 @@ class TestAddPolyAInfo:
         alignment_info = self._alignment_info()
         alignment_info.add_polya_info(PolyAFinder(), PolyAFixer(1))
         assert alignment_info.exons_changed is True
-        assert alignment_info.polya_info.internal_polya_pos == 51221
+        assert alignment_info.polya_info.internal_polya_pos == 51222
 
     def test_agreeing_strand_keeps_sequence_tail(self):
         alignment_info = self._alignment_info()
         alignment_info.add_polya_info(PolyAFinder(), PolyAFixer(1), external_strand="+")
         assert alignment_info.exons_changed is True
-        assert _positions(alignment_info.polya_info) == (-1, -1, 51221, -1)
+        assert _positions(alignment_info.polya_info) == (-1, -1, 51222, -1)
 
     def test_contradicted_tail_does_not_trim(self):
         alignment_info = self._alignment_info()

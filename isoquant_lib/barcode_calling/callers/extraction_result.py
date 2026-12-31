@@ -14,7 +14,6 @@ Implements the BarcodeResult protocol.
 
 import logging
 from collections import defaultdict
-from typing import List
 
 from .molecule_structure import MoleculeStructure, ElementType
 
@@ -64,12 +63,12 @@ class ExtractionResult:
         self.detected_results = detected_results
 
     @property
-    def _barcode_elements(self) -> List[str]:
+    def _barcode_elements(self) -> list[str]:
         """Get barcode element names from molecule structure."""
         return self.molecule_structure.barcode_elements
 
     @property
-    def _umi_elements(self) -> List[str]:
+    def _umi_elements(self) -> list[str]:
         """Get UMI element names from molecule structure."""
         return self.molecule_structure.umi_elements
 
@@ -183,7 +182,7 @@ class ExtractionResult:
         other_score = sum(d.score for d in other.detected_results.values() if d.score > 0)
         return self_score > other_score
 
-    def get_additional_attributes(self) -> List[str]:
+    def get_additional_attributes(self) -> list[str]:
         """
         Get list of detected supplementary features (excluding barcode/UMI).
 
@@ -201,7 +200,7 @@ class ExtractionResult:
         """Set the detected strand."""
         self.strand = strand
 
-    def _get_supplementary_elements(self) -> List[str]:
+    def _get_supplementary_elements(self) -> list[str]:
         """Get list of element names that are not barcode, UMI, or concatenated/duplicated parts."""
         supplementary = []
         barcode_umi_set = set(self._barcode_elements + self._umi_elements)

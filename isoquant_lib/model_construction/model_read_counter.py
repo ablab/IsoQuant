@@ -12,7 +12,6 @@
 
 import copy
 import logging
-from typing import List
 
 from ..gene_info import GeneInfo, TranscriptModelType
 from ..assignment.isoform_assignment import (
@@ -39,7 +38,7 @@ class ModelReadCounter:
         self.string_pools = ctx.string_pools
         self.transcript_counter = transcript_counter
         self.gene_counter = gene_counter
-        self.model_read_assignments: List[ReadAssignment] = []
+        self.model_read_assignments: list[ReadAssignment] = []
 
     def _single_model_assigner(self, model, cache):
         # Cache one (assigner, profile_constructor) per model over a single-isoform
@@ -73,7 +72,7 @@ class ModelReadCounter:
                 return ReadAssignment(source.read_id, source.assignment_type,
                                       self.string_pools, match=[reuse_match])
         assigner, profile_constructor = self._single_model_assigner(model, cache)
-        profile = profile_constructor.construct_profiles(source.corrected_exons, source.polya_info, [])
+        profile = profile_constructor.construct_profiles(source.corrected_exons, source.corrected_polya_info, [])
         ra = assigner.assign_to_isoform(source.read_id, profile)
         if (ra.assignment_type.is_consistent() and ra.isoform_matches and
                 ra.isoform_matches[0].assigned_transcript == transcript_id):
@@ -155,7 +154,7 @@ class ModelReadCounter:
                                                          self.string_pools, quick_mode=False)
                         full_profile_constructor = CombinedProfileConstructor(model_gene_info, self.args)
                     profile = full_profile_constructor.construct_profiles(source.corrected_exons,
-                                                                          source.polya_info, [])
+                                                                          source.corrected_polya_info, [])
                     ra = full_assigner.assign_to_isoform(read_id, profile)
                 else:
                     ra = ReadAssignment(read_id, ReadAssignmentType.noninformative, self.string_pools)

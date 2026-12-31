@@ -18,7 +18,7 @@
 Installation typically takes no more than a few minutes.
 
 * If running simply from [the source archive](https://github.com/ablab/IsoQuant/releases/) you will need:
-  - Python3 (3.8 or higher)
+  - Python3 (3.10 or higher, 3.12 or higher recommended)
   - [gffutils](https://pythonhosted.org/gffutils/installation.html)
   - [pysam](https://pysam.readthedocs.io/en/latest/index.html)
   - [biopython](https://biopython.org/)

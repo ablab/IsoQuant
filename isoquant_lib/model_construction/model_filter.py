@@ -18,6 +18,7 @@ from ..assignment.isoform_assignment import is_matching_assignment, ReadAssignme
 from ..assignment.long_read_assigner import LongReadAssigner
 from ..assignment.long_read_profiles import CombinedProfileConstructor
 from ..terminal_prediction.polya_finder import PolyAInfo
+from .transcript_printer import validate_model_coordinates
 from isoquant_lib.model_construction.transcript_splice_site_corrector import (
     count_deletions_for_splice_site_locations,
     correct_splice_site_errors,
@@ -140,6 +141,17 @@ class ModelFilter:
             self.end_processor._add_known_alternative_end_models()
             self.end_processor._drop_duplicate_alt_end_models()
 
+    def filter_invalid_coordinates(self) -> None:
+        """Release reads from models that cannot be reported in the GTF."""
+        chr_len = len(self.chr_record) if self.chr_record is not None else None
+        kept = []
+        for model in self.store.transcript_model_storage:
+            if validate_model_coordinates(model, chr_len):
+                kept.append(model)
+            else:
+                self.store.delete_from_storage(model.transcript_id)
+        self.store.transcript_model_storage = kept
+
     def correct_transcript_splice_sites(self) -> None:
         """Shift novel transcript-model splice sites onto canonical motifs when a
         consistent cluster of read deletions next to a junction indicates the
@@ -213,9 +225,9 @@ class ModelFilter:
                     continue
 
                 if m.intron_path[0][0] == TerminalVertex.polyt:
-                    polya_info = PolyAInfo(-1, m.intron_path[0][1], -1, -1)
+                    polya_info = PolyAInfo(-1, m.intron_path[0][1] - 1, -1, -1)
                 elif m.intron_path[-1][0] == TerminalVertex.polya:
-                    polya_info = PolyAInfo(m.intron_path[-1][1], -1, -1, -1)
+                    polya_info = PolyAInfo(m.intron_path[-1][1] + 1, -1, -1, -1)
                 else:
                     polya_info = PolyAInfo(-1, -1, -1, -1)
                 combined_profile = profile_constructor.construct_profiles(m.exon_blocks, polya_info, [])

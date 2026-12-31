@@ -9,7 +9,8 @@ import logging
 from functools import partial
 
 from isoquant_lib.common import equal_ranges, junctions_from_blocks, contains_well_inside
-from .isoform_assignment import ReadAssignmentType, MatchEventSubtype, SupplementaryMatchConstants
+from .isoform_assignment import (ReadAssignmentType, MatchEventSubtype, SupplementaryMatchConstants, IsoformMatch,
+                                 ReadAssignment)
 from .long_read_profiles import OverlappingFeaturesProfileConstructor
 
 logger = logging.getLogger('IsoQuant')
@@ -27,6 +28,9 @@ class ExonCorrector:
                                                   comparator=partial(equal_ranges, delta=self.params.delta))
 
     def correct_assigned_read(self, alignment_info, read_assignment):
+        # A strand change can cause the same read to be assigned and corrected again.
+        read_assignment.additional_attributes.pop("corrected_polya_pos", None)
+        read_assignment.additional_attributes.pop("corrected_polyt_pos", None)
         if len(alignment_info.read_exons) == 1 or \
                 read_assignment.assignment_type == ReadAssignmentType.noninformative or \
                 not read_assignment.isoform_matches:
@@ -81,11 +85,14 @@ class ExonCorrector:
 
     def correct_misalignments(self, alignment_info, read_assignment):
         event_map = {}
+        has_missed_terminal_exons = False
         for e in read_assignment.isoform_matches[0].match_subclassifications:
             if e.read_region == SupplementaryMatchConstants.undefined_region:
                 continue
             if e.read_region[0] == SupplementaryMatchConstants.absent_position:
-                if e.event_type == MatchEventSubtype.fake_micro_intron_retention and \
+                if e.read_region == SupplementaryMatchConstants.missed_terminal_region:
+                    has_missed_terminal_exons = True
+                elif e.event_type == MatchEventSubtype.fake_micro_intron_retention and \
                         self.params.correct_microintron_retention:
                     event_map[-e.read_region[1]-1] = e
             else:
@@ -97,7 +104,89 @@ class ExonCorrector:
         isoform_id = read_assignment.isoform_matches[0].assigned_transcript
         isoform_region = self.gene_info.transcript_region(isoform_id)
         isoform_introns = self.gene_info.all_isoforms_introns[isoform_id]
-        return self.process_events(alignment_info, event_map, read_region, read_introns,  isoform_region, isoform_introns)
+        read_region, new_introns = self.process_events(alignment_info, event_map, read_region, read_introns,
+                                                       isoform_region, isoform_introns)
+        # Consensus is impossible if the first match has no missed terminal exon.
+        if has_missed_terminal_exons and getattr(self.params, "correct_missed_terminal_exons", False):
+            read_region, new_introns = self.add_missed_terminal_introns(read_assignment, read_region, new_introns)
+        return read_region, new_introns
+
+    @staticmethod
+    def missed_terminal_intron_indices(match: IsoformMatch) -> tuple[list[int], list[int]]:
+        # isoform introns the read lacks at its genomic left / right end, as found by read end verification
+        left: list[int] = []
+        right: list[int] = []
+        for e in match.match_subclassifications:
+            if e.read_region != SupplementaryMatchConstants.missed_terminal_region:
+                continue
+            if e.event_type == MatchEventSubtype.terminal_exon_misalignment_left:
+                left.append(e.isoform_region[0])
+            elif e.event_type == MatchEventSubtype.terminal_exon_misalignment_right:
+                right.append(e.isoform_region[0])
+        return sorted(left), sorted(right)
+
+    def add_missed_terminal_introns(self, read_assignment: ReadAssignment, read_region: tuple[int, int],
+                                    read_introns: list[tuple[int, int]]) -> tuple[tuple[int, int], list[tuple[int, int]]]:
+        # The read's polyA/T, or the 5' end of a full-length read, sits at the inner end of the isoform's short
+        # terminal exon(s), which the aligner clipped: add the isoform's terminal intron(s) and extend the read to the
+        # isoform end.
+        # Each corrected end must agree across all matches on both the introns and the terminal coordinate.
+        missed_left: list[tuple[int, int]] | None = None
+        missed_right: list[tuple[int, int]] | None = None
+        isoform_region: tuple[int, int] | None = None
+        for match in read_assignment.isoform_matches:
+            if match.assigned_transcript is None:
+                return read_region, read_introns
+            left_indices, right_indices = self.missed_terminal_intron_indices(match)
+            isoform_introns = self.gene_info.all_isoforms_introns[match.assigned_transcript]
+            left = [isoform_introns[i] for i in left_indices]
+            right = [isoform_introns[i] for i in right_indices]
+            region = self.gene_info.transcript_region(match.assigned_transcript)
+            if isoform_region is None:
+                missed_left, missed_right = left, right
+                isoform_region = region
+            else:
+                if left != missed_left or region[0] != isoform_region[0]:
+                    missed_left = []
+                if right != missed_right or region[1] != isoform_region[1]:
+                    missed_right = []
+            if not missed_left and not missed_right:
+                return read_region, read_introns
+
+        # process_events may already have removed fake terminal exons. Only trim any that remain,
+        # and require at least one exonic base between the retained and restored introns.
+        if missed_right:
+            trim = self.remaining_fake_exons(read_assignment, MatchEventSubtype.fake_terminal_exon_right)
+            kept_introns = read_introns[:-trim] if trim else read_introns
+            exon_start = kept_introns[-1][1] + 1 if kept_introns else read_region[0]
+            if exon_start < missed_right[0][0]:
+                read_introns = kept_introns + missed_right
+                read_region = (read_region[0], isoform_region[1])
+                if all(m.transcript_strand == "+" for m in read_assignment.isoform_matches):
+                    read_assignment.set_additional_attribute("corrected_polya_pos", read_region[1] + 1)
+            else:
+                logger.debug("Missed terminal introns %s are inconsistent with read introns %s" %
+                             (str(missed_right), str(read_introns)))
+        if missed_left:
+            trim = self.remaining_fake_exons(read_assignment, MatchEventSubtype.fake_terminal_exon_left)
+            kept_introns = read_introns[trim:]
+            exon_end = kept_introns[0][0] - 1 if kept_introns else read_region[1]
+            if exon_end > missed_left[-1][1]:
+                read_introns = missed_left + kept_introns
+                read_region = (isoform_region[0], read_region[1])
+                if all(m.transcript_strand == "-" for m in read_assignment.isoform_matches):
+                    read_assignment.set_additional_attribute("corrected_polyt_pos", read_region[0] - 1)
+            else:
+                logger.debug("Missed terminal introns %s are inconsistent with read introns %s" %
+                             (str(missed_left), str(read_introns)))
+        return read_region, read_introns
+
+    def remaining_fake_exons(self, read_assignment: ReadAssignment, event_type: MatchEventSubtype) -> int:
+        if self.params.correct_fake_terminal_exons:
+            return 0
+        # Only discard terminal exons identified as fake by every assigned transcript.
+        return min(sum(e.event_type == event_type for e in match.match_subclassifications)
+                   for match in read_assignment.isoform_matches)
 
     def process_events(self, alignment_info, event_map, read_region, read_introns, isoform_region, isoform_introns):
         if self.params.correct_fuzzy_junctions:

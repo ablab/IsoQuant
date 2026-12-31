@@ -79,11 +79,26 @@ def move_ref_coord_alogn_alignment(alignment, shift):
 
 
 class PolyAInfo:
+    """Sites are the first base after the transcript in the direction of transcription.
+
+    For 1-based inclusive exons this is end + 1 on '+' and start - 1 on '-'.
+    A site at 0 is valid. Only -1 denotes a missing site.
+    """
+
     def __init__(self, external_polya_pos, external_polyt_pos, internal_polya_pos, internal_polyt_pos):
         self.external_polya_pos = external_polya_pos
         self.external_polyt_pos = external_polyt_pos
         self.internal_polya_pos = internal_polya_pos
         self.internal_polyt_pos = internal_polyt_pos
+
+    def clamp_to_chromosome(self, chr_len: int) -> None:
+        """Limit clipped tails so the adjacent transcript base stays on the chromosome."""
+        for name, offset in (("external_polya_pos", 1), ("internal_polya_pos", 1),
+                             ("external_polyt_pos", -1), ("internal_polyt_pos", -1)):
+            site = getattr(self, name)
+            if site != -1:
+                terminal_base = min(max(1, site - offset), chr_len)
+                setattr(self, name, terminal_base + offset)
 
 
 class PolyAFinder:
@@ -126,8 +141,10 @@ class PolyAFinder:
             return -1
         assert soft_clipped_tail_len < len(seq)
 
+        # Both offsets are inclusive, measured from the last aligned base
+        # and the first clipped base respectively.
         read_mapped_region_end = len(seq) - soft_clipped_tail_len
-        to_check_start = max(0, read_mapped_region_end - from_pos)
+        to_check_start = max(0, read_mapped_region_end - 1 - from_pos)
         to_check_end = min(len(seq), read_mapped_region_end + to_pos + 1)
         sequence_to_check = alignment.seq[to_check_start:to_check_end].upper()
         pos = self.find_polya(sequence_to_check)
@@ -148,11 +165,11 @@ class PolyAFinder:
         pos = to_check_start + pos
         if pos >= read_mapped_region_end:  # poly A starts after last mapped base
             shift = pos - read_mapped_region_end
-            reference_polya_start = alignment.reference_end + shift
+            reference_polya_start = alignment.reference_end + 1 + shift
         else:
             shift = pos - read_mapped_region_end
             ref_shift = move_ref_coord_alogn_alignment(alignment, shift)
-            reference_polya_start = alignment.reference_end - ref_shift
+            reference_polya_start = alignment.reference_end + 1 - ref_shift
             # logger.debug("shift: %d, ref shift: %d, reference: %d" % (shift, ref_shift, reference_polya_start))
 
         logger.debug("PolyA found at position %d" % reference_polya_start)
@@ -175,8 +192,9 @@ class PolyAFinder:
             return -1
         assert soft_clipped_head_len < len(seq)
 
+        # Mirror the polyA window around the clipping boundary before reversing.
         read_mapped_region_start = soft_clipped_head_len
-        to_check_start = max(0, read_mapped_region_start - to_pos)
+        to_check_start = max(0, read_mapped_region_start - 1 - to_pos)
         to_check_end = min(len(seq), read_mapped_region_start + from_pos + 1)
         sequence_to_check = reverse_complement(str(alignment.seq[to_check_start:to_check_end])).upper()
 
@@ -194,19 +212,20 @@ class PolyAFinder:
             logger.debug("No polyT found")
             return -1
 
-        # reverse position
-        pos = to_check_end - pos - 1
-        if pos <= read_mapped_region_start:  # poly T starts to the left of first mapped base
-            shift = read_mapped_region_start - pos
+        # Map the first transcript base after the T run. Its 0-based reference
+        # coordinate equals the 1-based site immediately to its left.
+        transcript_pos = to_check_end - pos
+        if transcript_pos <= read_mapped_region_start:  # poly T ends before the first mapped base
+            shift = read_mapped_region_start - transcript_pos
             reference_polyt_end = alignment.reference_start - shift
         else:
-            shift = pos - read_mapped_region_start
+            shift = transcript_pos - read_mapped_region_start
             ref_shift = move_ref_coord_alogn_alignment(alignment, shift)
             reference_polyt_end = alignment.reference_start + ref_shift
             # logger.debug("shift: %d, ref shift: %d, reference: %d" % (shift, ref_shift, reference_polyt_end))
 
         logger.debug("PolyT found at position %d" % reference_polyt_end)
-        return max(1, reference_polyt_end)
+        return max(0, reference_polyt_end)
 
     # poly A tail detection
     def find_polya(self, seq):

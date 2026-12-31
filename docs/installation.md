@@ -1,6 +1,6 @@
 # Installation
 
-IsoQuant requires a 64-bit Linux system or Mac OS and Python (3.8 and higher) to be pre-installed on it.
+IsoQuant requires a 64-bit Linux system or Mac OS and Python (3.10 or higher, 3.12 or higher recommended) to be pre-installed on it.
 Note that IsoQuant 3.11.x and earlier versions are not well compatible with Python 3.14.
 No special hardware is required. 
 

@@ -15,7 +15,7 @@ between neighbours can still be assigned when all tied combinations fall into on
 import gzip
 import logging
 import sys
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Iterable, Sequence
 
 import numpy
 
@@ -28,7 +28,7 @@ JOINT_BARCODE_SEPARATOR = "|"
 UNMAPPED = -1
 
 
-def parse_spot_mapping_spec(spec: str, option_name: str = "--barcode2barcode") -> Tuple[str, int, int]:
+def parse_spot_mapping_spec(spec: str, option_name: str = "--barcode2barcode") -> tuple[str, int, int]:
     """Parse FILE[:barcode_col:spot_col]; barcodes can be called at one resolution only."""
     filename, barcode_col, spot_cols = parse_barcode2spot_spec(spec)
     if len(spot_cols) != 1:
@@ -40,8 +40,8 @@ def parse_spot_mapping_spec(spec: str, option_name: str = "--barcode2barcode") -
     return filename, barcode_col, spot_cols[0]
 
 
-def _index_barcodes(barcodes: Sequence[str]) -> Dict[str, int]:
-    index: Dict[str, int] = {}
+def _index_barcodes(barcodes: Sequence[str]) -> dict[str, int]:
+    index: dict[str, int] = {}
     for barcode in barcodes:
         index.setdefault(barcode, len(index))
     return index
@@ -60,11 +60,11 @@ class SpotMapping:
         self.part2_index = _index_barcodes(part2_barcodes)
         self.part2_count = len(self.part2_index)
         self.spot_index = numpy.full(len(self.part1_index) * self.part2_count, UNMAPPED, dtype=numpy.int32)
-        self.spot_names: List[str] = []
+        self.spot_names: list[str] = []
         self._load(mapping_file, barcode_col, spot_col)
 
     def _load(self, mapping_file: str, barcode_col: int, spot_col: int) -> None:
-        name_to_index: Dict[str, int] = {}
+        name_to_index: dict[str, int] = {}
         loaded = skipped = 0
         handle = gzip.open(mapping_file, "rt") if mapping_file.endswith(".gz") else open(mapping_file)
         with handle:
@@ -104,12 +104,12 @@ class SpotMapping:
             return UNMAPPED
         return int(self.spot_index[index1 * self.part2_count + index2])
 
-    def spot(self, barcode1: str, barcode2: str) -> Optional[str]:
+    def spot(self, barcode1: str, barcode2: str) -> str | None:
         """Spot of a barcode pair, None when the pair is not in the mapping."""
         spot_index = self._spot_index_of(barcode1, barcode2)
         return None if spot_index == UNMAPPED else self.spot_names[spot_index]
 
-    def unique_spot(self, barcodes1: Iterable[str], barcodes2: Iterable[str]) -> Optional[str]:
+    def unique_spot(self, barcodes1: Iterable[str], barcodes2: Iterable[str]) -> str | None:
         """The spot shared by every mapped pair of candidates, None if there is none or more than one."""
         barcodes2 = list(barcodes2)
         found = UNMAPPED

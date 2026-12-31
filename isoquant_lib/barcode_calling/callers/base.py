@@ -11,10 +11,10 @@ Provides result containers for barcode calling across different platforms.
 """
 
 from collections import defaultdict
-from typing import List, Optional, Dict, Iterable, Union
+from typing import Iterable
 
 
-def increase_if_valid(val: Optional[int], delta: int) -> Optional[int]:
+def increase_if_valid(val: int | None, delta: int) -> int | None:
     """
     Increment a coordinate value if it's valid.
 
@@ -126,7 +126,7 @@ class BarcodeDetectionResult:
         """
         raise NotImplementedError()
 
-    def get_additional_attributes(self) -> List[str]:
+    def get_additional_attributes(self) -> list[str]:
         """
         Get list of detected additional features (primer, linker, etc.).
 
@@ -198,7 +198,7 @@ class LinkerBarcodeDetectionResult(BarcodeDetectionResult):
             return self.primer > that.primer
         return self.polyT > that.polyT
 
-    def get_additional_attributes(self) -> List[str]:
+    def get_additional_attributes(self) -> list[str]:
         attr = []
         if self.polyT != -1:
             attr.append("PolyT detected")
@@ -238,7 +238,7 @@ class TSOBarcodeDetectionResult(LinkerBarcodeDetectionResult):
         return (LinkerBarcodeDetectionResult.__str__(self) +
                 "\t%d" % self.tso5)
 
-    def get_additional_attributes(self) -> List[str]:
+    def get_additional_attributes(self) -> list[str]:
         attr = []
         if self.polyT != -1:
             attr.append("PolyT detected")
@@ -292,7 +292,7 @@ class TenXBarcodeDetectionResult(BarcodeDetectionResult):
             return self.r1 > that.r1
         return self.BC_score > that.BC_score
 
-    def get_additional_attributes(self) -> List[str]:
+    def get_additional_attributes(self) -> list[str]:
         attr = []
         if self.polyT != -1:
             attr.append("PolyT detected")
@@ -381,9 +381,9 @@ class SplittingBarcodeDetectionResult:
     def __init__(self, read_id: str):
         self.read_id: str = read_id
         self.strand: str = "."  # For protocol compatibility
-        self.detected_patterns: List[Union[TSOBarcodeDetectionResult, TenXSplitBarcodeDetectionResult]] = []
+        self.detected_patterns: list[TSOBarcodeDetectionResult | TenXSplitBarcodeDetectionResult] = []
 
-    def append(self, barcode_detection_result: Union[TSOBarcodeDetectionResult, TenXSplitBarcodeDetectionResult]) -> None:
+    def append(self, barcode_detection_result: TSOBarcodeDetectionResult | TenXSplitBarcodeDetectionResult) -> None:
         self.detected_patterns.append(barcode_detection_result)
 
     def empty(self) -> bool:
@@ -445,7 +445,7 @@ class SplittingBarcodeDetectionResult:
         other_valid = sum(1 for r in other.detected_patterns if r.is_valid())
         return self_valid > other_valid
 
-    def get_additional_attributes(self) -> List[str]:
+    def get_additional_attributes(self) -> list[str]:
         """Get combined attributes from all patterns."""
         attrs = set()
         for r in self.detected_patterns:
@@ -475,7 +475,7 @@ class ReadStats:
         self.read_count: int = 0
         self.bc_count: int = 0
         self.umi_count: int = 0
-        self.additional_attributes_counts: Dict[str, int] = defaultdict(int)
+        self.additional_attributes_counts: dict[str, int] = defaultdict(int)
 
     def add_read(self, barcode_detection_result) -> None:
         """

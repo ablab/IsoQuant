@@ -15,7 +15,7 @@ import copy
 import json
 from argparse import Namespace
 from collections import defaultdict
-from typing import Dict, Iterator, List, Optional, Set, Tuple
+from typing import Iterator
 import tempfile
 import gffutils
 import yaml
@@ -55,8 +55,8 @@ class OutputConfig:
     }
 
     def __init__(self, output_directory: str, use_counts: bool = False,
-                 ref_only: Optional[bool] = None, gtf: Optional[str] = None,
-                 read_group_strategy: Optional[str] = None):
+                 ref_only: bool | None = None, gtf: str | None = None,
+                 read_group_strategy: str | None = None):
         self.output_directory = output_directory
         self.log_details = {}
         self.extended_annotation = None
@@ -83,11 +83,11 @@ class OutputConfig:
         self.ref_only = ref_only
         # Grouping strategy (--read_group) whose counts are visualized, and every
         # strategy found in the output directory.
-        self.read_group_strategy: Optional[str] = read_group_strategy
-        self.group_strategies: List[str] = []
+        self.read_group_strategy: str | None = read_group_strategy
+        self.group_strategies: list[str] = []
         # Sample prefix and --read_group strategies of the run, both from .params.
-        self.sample_prefix: Optional[str] = None
-        self.param_group_strategies: List[str] = []
+        self.sample_prefix: str | None = None
+        self.param_group_strategies: list[str] = []
         # Lazily-created scratch dir for wide matrices converted from *.linear.tsv
         self._linear_conversion_dir = None
 
@@ -301,7 +301,7 @@ class OutputConfig:
         if self.ref_only is None:
             self.ref_only = not self.extended_annotation
 
-    def _collect_read_file(self, file_name: str, read_files: Dict[str, str]) -> bool:
+    def _collect_read_file(self, file_name: str, read_files: dict[str, str]) -> bool:
         """Record file_name if it is a per-read output (read_info or the deprecated
         read_assignments), gzipped or not. Returns True when it was consumed."""
         for suffix in self._read_file_suffixes():
@@ -321,7 +321,7 @@ class OutputConfig:
         With an unknown sample prefix every file is accepted, as before."""
         return not self.sample_prefix or stem == self.sample_prefix
 
-    def _select_read_file(self, read_files: Dict[str, str]) -> None:
+    def _select_read_file(self, read_files: dict[str, str]) -> None:
         """Keep the best per-read file found, preferring the current read_info format.
         Gzipped files are read as they are - the parser only counts two columns, and
         decompressing a single-cell read_info would write hundreds of GB next to it."""
@@ -338,9 +338,9 @@ class OutputConfig:
             yield suffix
             yield suffix + ".gz"
 
-    def _collect_grouped_file(self, file_name: str, grouped: Dict[str, Dict[str, str]],
-                              linear_grouped: Dict[str, Dict[str, str]],
-                              mtx_only_strategies: Set[str]) -> bool:
+    def _collect_grouped_file(self, file_name: str, grouped: dict[str, dict[str, str]],
+                              linear_grouped: dict[str, dict[str, str]],
+                              mtx_only_strategies: set[str]) -> bool:
         """Record file_name if it is a grouped counts/TPM file, keyed by grouping
         strategy. Returns True when it was consumed."""
         if file_name.endswith(".matrix.mtx"):
@@ -363,9 +363,9 @@ class OutputConfig:
         target[strategy][attribute] = os.path.join(self.output_directory, file_name)
         return True
 
-    def _select_grouped_files(self, grouped: Dict[str, Dict[str, str]],
-                              linear_grouped: Dict[str, Dict[str, str]],
-                              mtx_only_strategies: Set[str]) -> None:
+    def _select_grouped_files(self, grouped: dict[str, dict[str, str]],
+                              linear_grouped: dict[str, dict[str, str]],
+                              mtx_only_strategies: set[str]) -> None:
         """Pick the grouping strategy to visualize and set the grouped attributes
         from it, converting linear files when no wide matrix was produced."""
         self.group_strategies = sorted(
@@ -598,9 +598,9 @@ class DictionaryBuilder:
     LEGACY_ASSIGNMENT_TYPE_COLUMN = 5
     LEGACY_ADDITIONAL_INFO_COLUMN = 8
 
-    def _process_read_assignment_file(self, file_path: str) -> Tuple[Dict[str, int], Dict[str, int]]:
-        classification_counts: Dict[str, int] = {}
-        assignment_type_counts: Dict[str, int] = {}
+    def _process_read_assignment_file(self, file_path: str) -> tuple[dict[str, int], dict[str, int]]:
+        classification_counts: dict[str, int] = {}
+        assignment_type_counts: dict[str, int] = {}
 
         # open_text_read decompresses .gz on the fly, so a huge single-cell read_info
         # is streamed rather than unpacked to disk first.
@@ -641,7 +641,7 @@ class DictionaryBuilder:
         return classification_counts, assignment_type_counts
 
     @staticmethod
-    def _read_file_columns(header_parts: List[str]) -> Tuple[int, int, bool, bool]:
+    def _read_file_columns(header_parts: list[str]) -> tuple[int, int, bool, bool]:
         """Locate the assignment type and classification columns from the first
         non-comment line of a per-read file. Returns (type_column, classification_column,
         classification_in_blob, header_found); in the legacy format the classification

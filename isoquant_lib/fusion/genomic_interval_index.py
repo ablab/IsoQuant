@@ -1,6 +1,6 @@
 import logging
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 from intervaltree import IntervalTree
 
 logger = logging.getLogger('IsoQuant')
@@ -9,11 +9,11 @@ logger = logging.getLogger('IsoQuant')
 @dataclass(frozen=True)
 class GeneMetadata:
     gene_id: str
-    gene_name: Optional[str]
+    gene_name: str | None
     chrom: str
     start: int
     end: int
-    tags: Tuple[str, ...]
+    tags: tuple[str, ...]
 
 
 class GenomicIntervalIndex:
@@ -22,13 +22,13 @@ class GenomicIntervalIndex:
     Pre-builds interval trees for genes and exons to eliminate repeated database queries.
     """
 
-    def __init__(self, genedb, chromosomes: Optional[List[str]] = None):
+    def __init__(self, genedb, chromosomes: list[str] | None = None):
         self.db = genedb
         self.gene_trees: dict = {}
         self.exon_trees: dict = {}
-        self.gene_features: Dict[str, Any] = {}
-        self.gene_metadata: Dict[str, GeneMetadata] = {}
-        self.readthrough_gene_components: Dict[str, List[GeneMetadata]] = {}
+        self.gene_features: dict[str, Any] = {}
+        self.gene_metadata: dict[str, GeneMetadata] = {}
+        self.readthrough_gene_components: dict[str, list[GeneMetadata]] = {}
         self.chromosomes = set(chromosomes) if chromosomes else None
         self._build_indices()
 
@@ -85,7 +85,7 @@ class GenomicIntervalIndex:
         logger.info(f"Built exon trees for {len(self.exon_trees)} chromosomes with {exon_count} exons")
 
     @staticmethod
-    def _attribute_values(feature: Any, attribute_name: str) -> List[str]:
+    def _attribute_values(feature: Any, attribute_name: str) -> list[str]:
         attributes = getattr(feature, "attributes", {}) or {}
         values = attributes.get(attribute_name, [])
         if values is None:
@@ -96,7 +96,7 @@ class GenomicIntervalIndex:
 
     def _build_readthrough_gene_components(self) -> None:
         """Index overlapping component genes for annotated readthrough transcripts."""
-        components_by_parent: Dict[str, Dict[str, GeneMetadata]] = {}
+        components_by_parent: dict[str, dict[str, GeneMetadata]] = {}
         readthrough_tags = {"readthrough_transcript", "readthrough_gene"}
         try:
             for transcript in self.db.features_of_type("transcript"):
@@ -139,13 +139,13 @@ class GenomicIntervalIndex:
         logger.info("Indexed readthrough components for %d genes", len(self.readthrough_gene_components))
 
     def _select_readthrough_components(self, parent_id: str,
-                                       candidates: Dict[str, GeneMetadata]) -> Dict[str, GeneMetadata]:
+                                       candidates: dict[str, GeneMetadata]) -> dict[str, GeneMetadata]:
         """Keep genes whose canonical names make up the annotated readthrough gene name."""
         parent = self.gene_metadata.get(parent_id)
         if parent is None or not parent.gene_name:
             return {}
 
-        candidates_by_name: Dict[str, Dict[str, GeneMetadata]] = {}
+        candidates_by_name: dict[str, dict[str, GeneMetadata]] = {}
         for gene_id, metadata in candidates.items():
             if (metadata.gene_name and metadata.gene_name != gene_id
                     and not metadata.gene_name.startswith(("ENSG", "ENST", "RP11"))):
@@ -174,7 +174,7 @@ class GenomicIntervalIndex:
             return candidates
         return {}
 
-    def get_genes_at(self, chrom: str, pos: int, window: Optional[int] = None) -> list:
+    def get_genes_at(self, chrom: str, pos: int, window: int | None = None) -> list:
         """Return all gene features overlapping ``pos`` (or ``[pos-window, pos+window]``) on ``chrom``."""
         if chrom not in self.gene_trees:
             return []
@@ -197,7 +197,7 @@ class GenomicIntervalIndex:
                 )
         return genes
 
-    def get_exons_at(self, chrom: str, pos: int, window: Optional[int] = None) -> List[str]:
+    def get_exons_at(self, chrom: str, pos: int, window: int | None = None) -> list[str]:
         """Return IDs of exons overlapping ``pos`` (or ``[pos-window, pos+window]``) on ``chrom``."""
         if chrom not in self.exon_trees:
             return []

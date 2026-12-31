@@ -11,7 +11,6 @@
 
 import logging
 from functools import cmp_to_key
-from typing import Optional, Tuple
 
 from ..common import TranscriptNaming, cmp, get_exons
 from ..gene_info import TranscriptModel, TranscriptModelType
@@ -40,7 +39,7 @@ class GraphBasedConstructor:
         self.file_name_group_idx = ctx.file_name_group_idx
 
     def _reference_isoform_for_path(self, assignment: ReadAssignment, path: tuple, intron_path: tuple,
-                                    transcript_range: Tuple[int, int]) -> Optional[str]:
+                                    transcript_range: tuple[int, int]) -> str | None:
         # Reference isoform whose intron chain matches this path. It is reported
         # as the annotated known UNLESS a *detected polyA* terminal vertex
         # (TerminalVertex.polya / TerminalVertex.polyt) disagrees with the annotated end by more
@@ -110,9 +109,9 @@ class GraphBasedConstructor:
             reference_isoform = None
             # check if new transcript matches a reference one
             if intron_path[0][0] == TerminalVertex.polyt:
-                polya_info = PolyAInfo(-1, intron_path[0][1], -1, -1)
+                polya_info = PolyAInfo(-1, intron_path[0][1] - 1, -1, -1)
             elif intron_path[-1][0] == TerminalVertex.polya:
-                polya_info = PolyAInfo(intron_path[-1][1], -1, -1, -1)
+                polya_info = PolyAInfo(intron_path[-1][1] + 1, -1, -1, -1)
             else:
                 polya_info = PolyAInfo(-1, -1, -1, -1)
             combined_profile = self.profile_constructor.construct_profiles(novel_exons, polya_info, [])

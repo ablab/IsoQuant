@@ -16,25 +16,25 @@ baselines:
     known_recall: 86.3
     known_precision: 80.6
     novel_recall: 19.5
-    novel_precision: 42.1
+    novel_precision: 42.2
   transcripts_td50:
     full_recall: 59.8
-    full_precision: 72.4
+    full_precision: 72.5
     known_recall: 86.3
     known_precision: 80.6
-    novel_recall: 19.2
-    novel_precision: 41.6
+    novel_recall: 19.3
+    novel_precision: 41.7
   transcripts_td10:
-    full_recall: 58.8
+    full_recall: 58.9
     full_precision: 71.3
     known_recall: 86.3
     known_precision: 80.5
-    novel_recall: 18.6
-    novel_precision: 40.3
+    novel_recall: 18.7
+    novel_precision: 40.5
   polya_prediction:
-    precision: 96.7156
-    recall: 83.1247
-    precision_known: 96.5694
-    recall_known: 80.5705
-    precision_novel: 98.378
-    recall_novel: 88.5984
+    precision: 96.8331
+    recall: 83.2576
+    precision_known: 96.691
+    recall_known: 80.6928
+    precision_novel: 98.4477
+    recall_novel: 88.7543

@@ -14,7 +14,6 @@ import json
 import pysam
 import gzip
 import sys
-from typing import List, Tuple
 
 from isoquant_lib.common import get_path_to_program
 from isoquant_lib.utils.error_codes import IsoQuantExitCode
@@ -312,10 +311,10 @@ def find_annotation(aligner, args):
         return os.path.abspath(bed_fname)
 
 
-PipeStage = Tuple[List[str], str, IsoQuantExitCode]
+PipeStage = tuple[list[str], str, IsoQuantExitCode]
 
 
-def read_input_stages(reads_path: str, data_type: InputDataType) -> Tuple[str, List[PipeStage], List[str]]:
+def read_input_stages(reads_path: str, data_type: InputDataType) -> tuple[str, list[PipeStage], list[str]]:
     """What minimap2 reads from, the commands feeding it, and the read tags that reach it.
 
     Tags are kept regardless of --polya_trimmed, so that the alignments can be reused with tag-based
@@ -340,7 +339,7 @@ def read_input_stages(reads_path: str, data_type: InputDataType) -> Tuple[str, L
     sys.exit(IsoQuantExitCode.INVALID_PARAMETER)
 
 
-def run_piped_commands(stages: List[PipeStage], log_fpath: str) -> None:
+def run_piped_commands(stages: list[PipeStage], log_fpath: str) -> None:
     """Run commands connected by pipes; each stage carries its error message and exit code."""
     with open(log_fpath, "a") as log_file:
         processes = []

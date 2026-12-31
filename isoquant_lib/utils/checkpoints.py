@@ -31,13 +31,13 @@ import os
 import shutil
 import uuid
 from enum import Enum
-from typing import Any, Callable, Dict, Optional, Type
+from typing import Any, Callable
 
 from isoquant_lib.utils.file_naming import convert_chr_id_to_file_name_str
 
 logger = logging.getLogger('IsoQuant')
 
-StageState = Optional[Dict[str, Any]]
+StageState = dict[str, Any] | None
 
 CHECKPOINT_SUFFIX = ".done"
 DEBUG_FAIL_ENV = "ISOQUANT_DEBUG_FAIL"
@@ -57,7 +57,7 @@ def checkpoint_name(*parts: str) -> str:
     return "/".join(convert_chr_id_to_file_name_str(str(p)) for p in parts)
 
 
-def _write_json_atomically(path: str, content: Dict[str, Any]) -> None:
+def _write_json_atomically(path: str, content: dict[str, Any]) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = "%s.tmp.%d" % (path, os.getpid())
     with open(tmp, "w") as f:
@@ -85,7 +85,7 @@ class CheckpointStore:
         shutil.rmtree(self.root, ignore_errors=True)
         os.makedirs(self.root, exist_ok=True)
 
-    def _read_checkpoint(self, name: str) -> Optional[Dict[str, Any]]:
+    def _read_checkpoint(self, name: str) -> dict[str, Any] | None:
         """The checkpoint's content, or None when it is missing or unreadable.
 
         Checkpoints are replaced atomically, so a killed process never leaves a partial one;
@@ -161,11 +161,11 @@ def run_stage(checkpoints: CheckpointStore, name: str, run: Callable[[], StageSt
         cleanup()
 
 
-def enum_stats_to_state(stats_dict: Dict[Any, int]) -> Dict[str, int]:
+def enum_stats_to_state(stats_dict: dict[Any, int]) -> dict[str, int]:
     return {key.name: int(value) for key, value in stats_dict.items()}
 
 
-def state_to_enum_stats(state: Dict[str, int], enum_class: Type[Enum]) -> Dict[Enum, int]:
+def state_to_enum_stats(state: dict[str, int], enum_class: type[Enum]) -> dict[Enum, int]:
     return {enum_class[name]: int(value) for name, value in state.items()}
 
 
@@ -184,7 +184,7 @@ def write_run_record(run_dir: str, isoquant_version: str) -> str:
     return run_id
 
 
-def get_resume_incompatibility_reason(run_dir: str, run_id: Optional[str], isoquant_version: str) -> Optional[str]:
+def get_resume_incompatibility_reason(run_dir: str, run_id: str | None, isoquant_version: str) -> str | None:
     """Why the checkpoints in run_dir cannot be trusted for this run, or None if they can.
 
     run_id comes from .params. It is missing when another IsoQuant version wrote .params

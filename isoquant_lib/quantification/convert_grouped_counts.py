@@ -13,7 +13,7 @@ from collections import defaultdict, OrderedDict
 from traceback import print_exc
 import pandas
 import logging
-from typing import Iterable, List, Optional
+from typing import Iterable
 import gffutils
 
 from isoquant_lib.utils.file_utils import open_text_write
@@ -48,7 +48,7 @@ def set_logger(logger_instance):
     logger_instance.addHandler(ch)
 
 
-def order_groups(groups: Iterable[str], group_order: Optional[List[str]] = None) -> List[str]:
+def order_groups(groups: Iterable[str], group_order: list[str] | None = None) -> list[str]:
     """Order matrix columns: groups listed in group_order first, in that order,
     then any remaining ones sorted. Without group_order, plain sorted order."""
     groups = set(groups)
@@ -61,7 +61,7 @@ def order_groups(groups: Iterable[str], group_order: Optional[List[str]] = None)
 
 def convert_to_matrix(input_linear_counts, output_file_path, feature_id_to_name_dict=None,
                       gzipped=False, feature_type='gene', convert_to_tpm=False, usable_reads_per_group=None,
-                      max_groups: int = 0, group_order: Optional[List[str]] = None) -> int:
+                      max_groups: int = 0, group_order: list[str] | None = None) -> int:
     """Convert linear counts to full matrix format.
 
     Returns:
@@ -119,7 +119,7 @@ def convert_to_matrix(input_linear_counts, output_file_path, feature_id_to_name_
 
 def convert_to_mtx(input_linear_counts, output_file_prefix, feature_id_to_name=None,
                    gzipped=False, convert_to_tpm=False, usable_reads_per_group=None,
-                   group_order: Optional[List[str]] = None):
+                   group_order: list[str] | None = None):
     logger.info("Converting %s to MTX format" % input_linear_counts)
     cols = len(open(input_linear_counts).readline().strip().split('\t'))
     if cols != 3:
@@ -211,7 +211,7 @@ def _ordered_unique_features(df) -> tuple:
 
 def convert_profile_to_matrix(input_linear_counts: str, output_file_path: str,
                               gzipped: bool = False, feature_type: str = 'exon',
-                              max_groups: int = 0, group_order: Optional[List[str]] = None) -> int:
+                              max_groups: int = 0, group_order: list[str] | None = None) -> int:
     """Convert exon/intron linear counts to a single matrix TSV.
 
     Each cell contains ``include,exclude`` (comma-separated). Missing
@@ -260,7 +260,7 @@ def convert_profile_to_matrix(input_linear_counts: str, output_file_path: str,
 
 
 def convert_profile_to_mtx(input_linear_counts: str, output_file_prefix: str,
-                           gzipped: bool = False, group_order: Optional[List[str]] = None) -> None:
+                           gzipped: bool = False, group_order: list[str] | None = None) -> None:
     """Convert exon/intron linear counts to MTX format.
 
     Writes a shared features file and barcodes file plus two matrices

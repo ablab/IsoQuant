@@ -120,6 +120,7 @@ class GraphBasedModelConstructor:
         self.read_assigner.assign_reads_to_models(read_assignment_storage)
         self.model_filter.filter_transcripts()
         self.model_filter.correct_transcript_splice_sites()
+        self.model_filter.filter_invalid_coordinates()
         # reassign reads
         self.read_assigner.assign_reads_to_models(read_assignment_storage)
         # hand reads shared between an FL-path model and an assignment-based known back
@@ -142,9 +143,9 @@ class GraphBasedModelConstructor:
                                             self.string_pools,
                                             match=IsoformMatch(MatchClassification.intergenic, string_pools=self.string_pools))
                 if model.strand == "-":
-                    polya_info = PolyAInfo(-1, model.exon_blocks[0][0], -1, -1)
+                    polya_info = PolyAInfo(-1, model.exon_blocks[0][0] - 1, -1, -1)
                 else:
-                    polya_info = PolyAInfo(model.exon_blocks[-1][1], -1, -1, -1)
+                    polya_info = PolyAInfo(model.exon_blocks[-1][1] + 1, -1, -1, -1)
 
                 assignment.polya_info = polya_info
                 assignment.cage_found = False
@@ -170,9 +171,9 @@ class GraphBasedModelConstructor:
             if model.transcript_type == TranscriptModelType.known:
                 continue
             if model.strand == "-":
-                polya_info = PolyAInfo(-1, model.exon_blocks[0][0], -1, -1)
+                polya_info = PolyAInfo(-1, model.exon_blocks[0][0] - 1, -1, -1)
             else:
-                polya_info = PolyAInfo(model.exon_blocks[-1][1], -1, -1, -1)
+                polya_info = PolyAInfo(model.exon_blocks[-1][1] + 1, -1, -1, -1)
 
             combined_profile = self.model_comparison_profile_constructor.construct_profiles(model.exon_blocks,
                                                                                             polya_info, [])

@@ -428,6 +428,25 @@ class TestConvertToReadAssignments:
 
 
 class TestConvertToAllinfo:
+    @pytest.mark.parametrize("strand, exons, events, expected", [
+        ("+", "6001-7003", "tes_match_precise:3,correct_polya_site_right:7001", "chrM_7001_7001_+"),
+        ("-", "2998-4000", "correct_polya_site_left:3000,tss_match_precise:0", "chrM_3000_3000_-"),
+        ("-", "3-682", "correct_polya_site_left:0", "chrM_0_0_-"),
+        ("+", "15888-16567", "correct_polya_site_right:16570", "chrM_16570_16570_+"),
+        ("+", ".", "correct_polya_site_right:401", "chrM_401_401_+"),
+        ("+", "100-400", "correct_polya_site_right", "chrM_401_401_+"),
+        ("-", "100-400", "correct_polya_site", "chrM_99_99_-"),
+        ("+", "100-400", "correct_polya_site_right:-1", "NoPolyA"),
+        ("+", "100-400", "alternative_polya_site_right:450", "NoPolyA"),
+    ])
+    def test_polya_event_coordinate(self, tmp_path, strand, exons, events, expected):
+        source = tmp_path / "read_info.tsv"
+        output = tmp_path / "allinfo.tsv"
+        source.write_text(f"r1\tchrM\t{strand}\tG1\tunique\tT1\tunique\t{events}\t"
+                          f"mono_exon_match\t{exons}\tTrue\t.\t.\tACGT\tUMI1\t.\t.\t*\n")
+        convert_to_allinfo(str(source), str(output))
+        assert output.read_text().split("\t")[7] == expected
+
     def test_basic_conversion(self):
         """Write a minimal read_info file and convert to allinfo."""
         with tempfile.NamedTemporaryFile(mode='w', suffix='.tsv', delete=False) as f:

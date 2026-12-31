@@ -33,7 +33,6 @@ from collections import namedtuple
 from io import StringIO
 from traceback import print_exc
 from concurrent.futures import ProcessPoolExecutor
-from typing import Optional, Tuple
 import concurrent.futures
 
 import pysam
@@ -502,7 +501,7 @@ def get_bam_files_from_samples(input_data) -> list:
     return [f for f in bam_files if os.path.isfile(f)]
 
 
-def run_fusion_detection_on_samples(fd, samples: list, checkpoints: Optional[CheckpointStore] = None) -> dict:
+def run_fusion_detection_on_samples(fd, samples: list, checkpoints: CheckpointStore | None = None) -> dict:
     """Run fusion detection per sample using a shared FusionDetector.
 
     The report is written alongside the other per-sample outputs as
@@ -1181,16 +1180,20 @@ def set_matching_options(args):
 
 
 def set_splice_correction_options(args):
+    # terminal_exons: shifted terminal exons of similar length (junction comparison), mostly alternative exons;
+    # missed_terminal_exons: short isoform terminal exons the read lacks while its polyA/T (or 5' end with --fl_data)
+    # is at the inner exon end
     SplicSiteCorrectionStrategy = namedtuple('SplicSiteCorrectionStrategy',
                                              ('fuzzy_junctions', 'intron_shifts', 'skipped_exons',
-                                              'terminal_exons', 'fake_terminal_exons', 'microintron_retention'))
+                                              'terminal_exons', 'fake_terminal_exons', 'microintron_retention',
+                                              'missed_terminal_exons'))
     strategies = {
-        'none': SplicSiteCorrectionStrategy(False, False, False, False, False, False),
-        'default_pacbio': SplicSiteCorrectionStrategy(True, False, True, False, False, True),
-        'conservative_ont': SplicSiteCorrectionStrategy(True, False, True, False, False, False),
-        'default_ont': SplicSiteCorrectionStrategy(True, False, True, False, True, True),
-        'all': SplicSiteCorrectionStrategy(True, True, True, True, True, True),
-        'assembly': SplicSiteCorrectionStrategy(False, False, True, False, False, False)
+        'none': SplicSiteCorrectionStrategy(False, False, False, False, False, False, False),
+        'default_pacbio': SplicSiteCorrectionStrategy(True, False, True, False, False, True, True),
+        'conservative_ont': SplicSiteCorrectionStrategy(True, False, True, False, False, False, False),
+        'default_ont': SplicSiteCorrectionStrategy(True, False, True, False, True, True, True),
+        'all': SplicSiteCorrectionStrategy(True, True, True, True, True, True, True),
+        'assembly': SplicSiteCorrectionStrategy(False, False, True, False, False, False, False)
     }
     strategy = strategies[args.splice_correction_strategy]
     args.correct_fuzzy_junctions = strategy.fuzzy_junctions
@@ -1199,9 +1202,10 @@ def set_splice_correction_options(args):
     args.correct_terminal_exons = strategy.terminal_exons
     args.correct_fake_terminal_exons = strategy.fake_terminal_exons
     args.correct_microintron_retention = strategy.microintron_retention
+    args.correct_missed_terminal_exons = strategy.missed_terminal_exons
 
 
-def parse_polya_trimmed(value: str) -> Tuple[PolyATrimmed, Optional[str], Optional[str]]:
+def parse_polya_trimmed(value: str) -> tuple[PolyATrimmed, str | None, str | None]:
     """Parse --polya_trimmed name[:value]; returns the mode, BAM tag and file. Raises ValueError."""
     name, sep, option_value = value.partition(":")
     if name not in PolyATrimmed.__members__:

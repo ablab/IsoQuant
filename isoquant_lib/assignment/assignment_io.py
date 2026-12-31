@@ -6,7 +6,6 @@
 ############################################################################
 
 import logging
-from typing import List, Tuple
 
 from isoquant_lib.common import (
     CANONICAL_FWD_SITES,
@@ -364,11 +363,11 @@ class ReadInfoPrinter(TextFileAssignmentPrinter):
         self.io_support = io_support
         # cell_type is the barcode2spot value(s); --barcode2spot adds one barcode_spot
         # grouping strategy per spot column, so they are already among the read groups
-        self.cell_type_indices: List[int] = [
+        self.cell_type_indices: list[int] = [
             i for i, name in enumerate(get_grouping_strategy_names(params))
             if name == "barcode_spot" or name.startswith("barcode_spot_col")]
 
-    def _get_group_columns(self, read_assignment) -> Tuple[str, str]:
+    def _get_group_columns(self, read_assignment) -> tuple[str, str]:
         """Return the (cell_type, groups) columns."""
         groups = read_assignment.read_group
         if not groups:

@@ -5,11 +5,14 @@
 # See file LICENSE for details.
 ############################################################################
 
-import subprocess
-
-import pytest
+import csv
+import gzip
 import os
 import shutil
+import subprocess
+
+import pysam
+import pytest
 
 
 def test_run_without_parameters():
@@ -90,6 +93,41 @@ def test_usual_start():
                        "discovered_transcript_counts.tsv", "transcript_models.gtf"]
     for f in resulting_files:
         assert os.path.exists(os.path.join(sample_folder, sample_name + "." + f))
+
+
+def test_out_of_bounds_model_is_excluded_from_counts(tmp_path):
+    # A circular alignment runs one base past chrM. Its novel model must be
+    # dropped before assigning reads and counting discovered genes/transcripts.
+    reference = tmp_path / "chr.fa"
+    reference.write_text(">chrM\n" + "GC" * 8284 + "G\n")
+    bam = str(tmp_path / "reads.bam")
+    header = {"SQ": [{"SN": "chrM", "LN": 16569, "TP": "circular"}]}
+    with pysam.AlignmentFile(bam, "wb", header=header) as out:
+        for i in range(30):
+            read = pysam.AlignedSegment()
+            read.query_name = "read%d" % i
+            read.reference_id = 0
+            read.reference_start = 15887
+            read.mapping_quality = 60
+            read.cigarstring = "683M"
+            read.query_sequence = "CG" * 341 + "G"
+            out.write(read)
+    pysam.index(bam)
+
+    output = tmp_path / "out"
+    subprocess.run(["python3", "isoquant.py", "--data_type", "pacbio_ccs", "-r", str(reference),
+                    "--bam", bam, "--polya_trimmed", "all", "--report_novel_unspliced", "true",
+                    "--large_output", "read2transcripts", "--prefix", "bounds", "-o", str(output)], check=True)
+    sample = output / "bounds"
+    gtf = (sample / "bounds.transcript_models.gtf").read_text()
+    assert not any(line and not line.startswith("#") for line in gtf.splitlines())
+    for feature in ("transcript", "gene"):
+        with (sample / ("bounds.discovered_%s_counts.tsv" % feature)).open() as counts:
+            assert all(row["feature_id"].startswith("__") for row in csv.DictReader(counts, delimiter="\t"))
+    with gzip.open(sample / "bounds.transcript_model_reads.tsv.gz", "rt") as reads:
+        rows = list(csv.DictReader((line for line in reads if not line.startswith("#")), delimiter="\t"))
+        assert len(rows) == 30
+        assert all(row["isoform_id"] == "." and row["gene_id"] == "." for row in rows)
 
 
 def test_with_bam_and_polya():

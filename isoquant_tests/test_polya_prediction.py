@@ -19,7 +19,7 @@ import pandas as pd
 import pytest
 
 from isoquant_lib.terminal_prediction import terminal_counter as tc
-from isoquant_lib.assignment.isoform_assignment import ReadAssignmentType
+from isoquant_lib.assignment.isoform_assignment import ReadAssignment, ReadAssignmentType
 
 
 class _StubModel:
@@ -65,6 +65,10 @@ def _make_polya_info(external_polya_pos=-1, external_polyt_pos=-1):
     )
 
 
+class _TestReadAssignment(types.SimpleNamespace):
+    corrected_polya_info = ReadAssignment.corrected_polya_info
+
+
 def _make_read_assignment(
     *, strand="+", chr_id="chr1", polya_pos=420, exons=None,
     assignment_type=ReadAssignmentType.unique, polyA_found=True,
@@ -76,7 +80,8 @@ def _make_read_assignment(
         external_polya_pos=polya_pos if strand == "+" else -1,
         external_polyt_pos=polya_pos if strand == "-" else -1,
     )
-    return types.SimpleNamespace(
+    return _TestReadAssignment(
+        additional_attributes={},
         assignment_type=assignment_type,
         strand=strand,
         chr_id=chr_id,
@@ -130,6 +135,18 @@ def test_tss_counter_extracts_strand_aware_start(stub_model, tmp_path):
     counter.add_read_info(_make_read_assignment(strand="-",
                                                 exons=[(100, 200), (300, 405)]))
     assert counter.transcripts["T1"]["data"] == [105, 405]
+
+
+@pytest.mark.parametrize("strand, site", [("+", 16570), ("-", 0)])
+def test_polya_prediction_at_chromosome_boundary(stub_model, tmp_path, strand, site):
+    out = tmp_path / "boundary.tsv"
+    counter = tc.PolyACounter(_make_args(), str(out))
+    for _ in range(30):
+        counter.add_read_info(_make_read_assignment(strand=strand, polya_pos=site, exons=[(1, 16569)]))
+    counter.dump()
+    df = _read_tsv(out)
+    assert df["prediction"].tolist() == [site]
+    assert df["flag"].tolist() == ["Known"]
 
 
 def test_dump_empty_writes_header_only(stub_model, tmp_path):

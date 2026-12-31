@@ -12,7 +12,7 @@ result classes implement. Using Protocol (structural typing) allows
 existing classes to automatically conform without explicit inheritance.
 """
 
-from typing import Protocol, List, ClassVar, runtime_checkable
+from typing import Protocol, ClassVar, runtime_checkable
 
 
 @runtime_checkable
@@ -153,7 +153,7 @@ class BarcodeResult(Protocol):
         """
         ...
 
-    def get_additional_attributes(self) -> List[str]:
+    def get_additional_attributes(self) -> list[str]:
         """
         Get list of detected additional features.
 

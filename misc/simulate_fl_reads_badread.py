@@ -31,7 +31,6 @@ import subprocess
 import sys
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from typing import Dict, List, Tuple
 
 COMPLEMENT = str.maketrans("ACGTNacgtn", "TGCANtgcan")
 TRUTH_KINDS = ("expressed", "expressed_kept", "excluded")
@@ -58,7 +57,7 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def load_counts(path: str) -> Dict[str, float]:
+def load_counts(path: str) -> dict[str, float]:
     counts = {}
     with open(path) as handle:
         for line in handle:
@@ -74,9 +73,9 @@ def load_counts(path: str) -> Dict[str, float]:
     return counts
 
 
-def load_transcripts(path: str, wanted: Dict[str, float]) -> Tuple[Dict[str, str], Dict[str, str]]:
-    sequences: Dict[str, List[str]] = {}
-    gene_of: Dict[str, str] = {}
+def load_transcripts(path: str, wanted: dict[str, float]) -> tuple[dict[str, str], dict[str, str]]:
+    sequences: dict[str, list[str]] = {}
+    gene_of: dict[str, str] = {}
     current = None
     opener = gzip.open if path.endswith(".gz") else open
     with opener(path, "rt") as handle:
@@ -92,7 +91,7 @@ def load_transcripts(path: str, wanted: Dict[str, float]) -> Tuple[Dict[str, str
     return {t: "".join(s) for t, s in sequences.items()}, gene_of
 
 
-def write_depth_fasta(path: str, sequences: Dict[str, str], counts: Dict[str, float]) -> None:
+def write_depth_fasta(path: str, sequences: dict[str, str], counts: dict[str, float]) -> None:
     with open(path, "w") as out:
         for transcript_id in sorted(sequences):
             out.write(">%s depth=%g\n%s\n" % (transcript_id, counts[transcript_id], sequences[transcript_id]))
@@ -116,9 +115,9 @@ def reverse_complement(seq: str) -> str:
     return seq.translate(COMPLEMENT)[::-1]
 
 
-def collect_reads(chunk_files: List[str], output_fastq: str) -> Dict[str, int]:
+def collect_reads(chunk_files: list[str], output_fastq: str) -> dict[str, int]:
     # badread header: @<uuid> <contig>,<+strand|-strand>,<start>-<end> length=...
-    read_counts: Dict[str, int] = defaultdict(int)
+    read_counts: dict[str, int] = defaultdict(int)
     read_index = 0
     with gzip.open(output_fastq, "wt") as out:
         for chunk_file in chunk_files:
@@ -139,14 +138,14 @@ def collect_reads(chunk_files: List[str], output_fastq: str) -> Dict[str, int]:
     return read_counts
 
 
-def write_counts(path: str, counts: Dict[str, int]) -> None:
+def write_counts(path: str, counts: dict[str, int]) -> None:
     total = sum(counts.values())
     with open(path, "w") as out:
         for feature_id in sorted(counts):
             out.write("%s\t%.2f\t%.6f\n" % (feature_id, counts[feature_id], counts[feature_id] * 1e6 / total))
 
 
-def reduce_truth_gtf(source: str, target: str, transcripts: Dict[str, int]) -> int:
+def reduce_truth_gtf(source: str, target: str, transcripts: dict[str, int]) -> int:
     with open(source) as handle:
         lines = handle.readlines()
     kept_genes = set()
@@ -198,7 +197,7 @@ def main() -> None:
 
     read_counts = collect_reads(chunk_files, args.output_prefix + ".fastq.gz")
     write_counts(args.output_prefix + ".counts.tsv", read_counts)
-    gene_counts: Dict[str, int] = defaultdict(int)
+    gene_counts: dict[str, int] = defaultdict(int)
     for transcript_id, count in read_counts.items():
         gene_counts[gene_of[transcript_id]] += count
     write_counts(args.output_prefix + ".gene_counts.tsv", gene_counts)
