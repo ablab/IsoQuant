@@ -30,12 +30,12 @@ baselines:
     full_precision: 88.3
     known_recall: 96.9
     known_precision: 89.6
-    novel_recall: 47.4
-    novel_precision: 86.3
+    novel_recall: 47.5
+    novel_precision: 86.5
   tss_prediction:
-    precision: 97.9858
-    recall: 70.2889
-    precision_known: 97.7114
-    recall_known: 65.762
-    precision_novel: 98.4857
-    recall_novel: 80.278
+    precision: 97.9913
+    recall: 70.2922
+    precision_known: 97.7222
+    recall_known: 65.7676
+    precision_novel: 98.4814
+    recall_novel: 80.2762

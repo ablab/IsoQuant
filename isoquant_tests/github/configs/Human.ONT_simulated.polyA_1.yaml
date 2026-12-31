@@ -11,30 +11,30 @@ datatype: ont
 isoquant_options: '"-t 16 --complete_genedb --force "'
 baselines:
   transcripts:
-    full_recall: 72.7
-    full_precision: 87.5
-    known_recall: 77.0
+    full_recall: 72.8
+    full_precision: 87.6
+    known_recall: 77.1
     known_precision: 73.3
-    novel_recall: 37.2
-    novel_precision: 96.3
+    novel_recall: 37.1
+    novel_precision: 96.4
   transcripts_td50:
     full_recall: 66.3
     full_precision: 79.8
-    known_recall: 76.9
+    known_recall: 77.0
     known_precision: 73.3
-    novel_recall: 35.0
-    novel_precision: 90.6
+    novel_recall: 34.9
+    novel_precision: 90.8
   transcripts_td10:
-    full_recall: 61.6
+    full_recall: 61.7
     full_precision: 74.2
-    known_recall: 76.9
+    known_recall: 77.0
     known_precision: 73.3
-    novel_recall: 30.8
-    novel_precision: 79.8
+    novel_recall: 30.7
+    novel_precision: 79.9
   polya_prediction:
-    precision: 95.5879
-    recall: 58.7875
-    precision_known: 94.2775
-    recall_known: 55.0236
-    precision_novel: 98.058
-    recall_novel: 67.1067
+    precision: 95.7651
+    recall: 58.9418
+    precision_known: 94.522
+    recall_known: 55.2275
+    precision_novel: 98.1106
+    recall_novel: 67.1514
