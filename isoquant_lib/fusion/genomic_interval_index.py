@@ -96,8 +96,9 @@ class GenomicIntervalIndex:
 
     def _build_readthrough_gene_components(self) -> None:
         """Index overlapping component genes for annotated readthrough transcripts."""
-        components_by_parent: dict[str, dict[str, GeneMetadata]] = {}
         readthrough_tags = {"readthrough_transcript", "readthrough_gene"}
+        parent_ids = {gene.gene_id for gene in self.gene_metadata.values()
+                      if readthrough_tags.intersection(gene.tags)}
         try:
             for transcript in self.db.features_of_type("transcript"):
                 tags = self._attribute_values(transcript, "tag")
@@ -111,26 +112,18 @@ class GenomicIntervalIndex:
                 if not parent_gene_ids:
                     logger.debug("Readthrough transcript %s has no parent gene ID", transcript.id)
                     continue
-                parent_gene_id = parent_gene_ids[0]
-
-                chrom = str(transcript.chrom)
-                tree = self.gene_trees.get(chrom)
-                if tree is None:
-                    continue
-                start = int(transcript.start)
-                end = int(transcript.end)
-                component_ids = {interval.data for interval in tree[start:end + 1]}
-                component_ids.discard(parent_gene_id)
-                components = components_by_parent.setdefault(parent_gene_id, {})
-                for component_id in component_ids:
-                    metadata = self.gene_metadata.get(component_id)
-                    if metadata is not None:
-                        components[component_id] = metadata
+                parent_ids.update(parent_gene_ids)
         except Exception as e:
             logger.warning(f"Error building readthrough gene index: {e}")
 
         self.readthrough_gene_components = {}
-        for parent_id, candidates in components_by_parent.items():
+        for parent_id in sorted(parent_ids):
+            parent = self.gene_metadata.get(parent_id)
+            if parent is None:
+                continue
+            tree = self.gene_trees[parent.chrom]
+            candidates = {iv.data: self.gene_metadata[iv.data]
+                          for iv in tree[parent.start:parent.end + 1] if iv.data != parent_id}
             components = self._select_readthrough_components(parent_id, candidates)
             if components:
                 self.readthrough_gene_components[parent_id] = sorted(
@@ -147,7 +140,7 @@ class GenomicIntervalIndex:
 
         candidates_by_name: dict[str, dict[str, GeneMetadata]] = {}
         for gene_id, metadata in candidates.items():
-            if (metadata.gene_name and metadata.gene_name != gene_id
+            if (metadata.gene_name and metadata.gene_name != parent.gene_name
                     and not metadata.gene_name.startswith(("ENSG", "ENST", "RP11"))):
                 candidates_by_name.setdefault(metadata.gene_name, {})[gene_id] = metadata
 
@@ -167,10 +160,8 @@ class GenomicIntervalIndex:
                 for name in component_names
                 for gene_id, metadata in candidates_by_name[name].items()
             }
-        if matching_splits:
-            return {}
-        if (len(candidates) == 2 and all(metadata.gene_name for metadata in candidates.values())
-                and len(candidates_by_name) == len({metadata.gene_name for metadata in candidates.values()})):
+        # A partial match in a compound name can be an unrelated overlapping gene.
+        if "-" not in parent.gene_name and len(candidates) == len(candidates_by_name) == 2:
             return candidates
         return {}
 

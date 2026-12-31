@@ -50,8 +50,6 @@ class FusionDetector:
         else:
             logger.warning("intervaltree not available; falling back to gffutils queries")
             self.interval_index = None
-        self._readthrough_gene_pairs: set[frozenset[str]] = set()
-        self._readthrough_components_by_parent_name: dict[str, list[list[GeneMetadata]]] = {}
         self._build_readthrough_gene_pair_cache()
         # Fusions are rare, so populate the exon cache lazily in _get_cached_exons
         # rather than walking every gene at init. Uncomment to switch back to eager.
@@ -525,12 +523,11 @@ class FusionDetector:
             right_gene, right_score = self.assign_fusion_gene_cached(sa_chr, right_pos)
             if left_gene is None or right_gene is None:
                 continue
-            if left_gene != right_gene:
-                self.record_fusion(
-                    left_gene, right_gene, read.query_name,
-                    left_chr, left_pos, sa_chr, right_pos,
-                    left_score=left_score, right_score=right_score
-                )
+            if self.record_fusion(
+                left_gene, right_gene, read.query_name,
+                left_chr, left_pos, sa_chr, right_pos,
+                left_score=left_score, right_score=right_score
+            ):
                 sa_used = True
         return sa_used
 
@@ -655,15 +652,20 @@ class FusionDetector:
     def record_fusion(self, context1: str | None, context2: str | None,
                       read_name: str, chrom1: str, pos1: int, chrom2: str, pos2: int,
                       left_score: float | None = None,
-                      right_score: float | None = None) -> None:
-        """Record a fusion observation: register supporting read, breakpoint, and per-read scores."""
+                      right_score: float | None = None) -> bool:
+        """Resolve both breakpoints before grouping reads and applying support thresholds."""
         if self._is_mitochondrial_candidate(chrom1, chrom2, context1, context2):
-            return
-        left_gene = self.normalize_gene_label(context1)
-        right_gene = self.normalize_gene_label(context2)
-        # Sort genes alphabetically to avoid duplicate entries in both directions
-        sorted_genes = sorted([left_gene, right_gene])
-        fusion_key = f"{sorted_genes[0]}--{sorted_genes[1]}"
+            return False
+        left_gene = self._resolve_readthrough_component(self.normalize_gene_label(context1), chrom1, pos1)
+        right_gene = self._resolve_readthrough_component(self.normalize_gene_label(context2), chrom2, pos2)
+        if left_gene == right_gene:
+            return False
+        # The key, coordinates and scores must all describe the same orientation.
+        if left_gene > right_gene:
+            left_gene, right_gene = right_gene, left_gene
+            chrom1, pos1, chrom2, pos2 = chrom2, pos2, chrom1, pos1
+            left_score, right_score = right_score, left_score
+        fusion_key = f"{left_gene}--{right_gene}"
         self.fusion_assigned_pairs[fusion_key][read_name] = (left_gene, right_gene)
         self.fusion_candidates[fusion_key].add(read_name)
         # Store breakpoint without strand information: (chrom1, pos1, chrom2, pos2)
@@ -679,6 +681,7 @@ class FusionDetector:
         )
         meta["supporting_reads"].add(read_name)
         meta["support"] = len(meta["supporting_reads"])
+        return True
 
     def normalize_gene_label(self, gene: str | None) -> str:
         """Normalize any gene identifier to a canonical gene symbol string (or ``intergenic``)."""
@@ -708,74 +711,52 @@ class FusionDetector:
             # Fallback: if processing fails, keep original behavior minimal (no-op)
             return
 
-
     def cluster_breakpoints(self, bp_counts: dict, window: int):
-        """Cluster breakpoint counts within a window x window square."""
+        """Cluster breakpoint counts within ``window`` and return ``((c1,p1,c2,p2), total)`` or None.
 
+        For each chromosome pair, finds the densest ``window x window`` square in
+        ``(p1, p2)`` space and returns its weighted centroid. Brute O(n^2) per pair;
+        ``n`` is the number of distinct breakpoints for one fusion candidate, which
+        is typically small (tens to low hundreds).
+        """
         if not bp_counts:
             return None
-
         by_pair = defaultdict(list)
-
-        for (c1, p1, c2, p2), weight in bp_counts.items():
-            by_pair[(c1, c2)].append((p1, p2, weight))
+        for bp_tuple, w in bp_counts.items():
+            c1, p1, c2, p2 = bp_tuple
+            by_pair[(c1, c2)].append((p1, p2, w))
 
         def best_window(items, w):
-            # Sort by first breakpoint coordinate.
-            items = sorted(items, key=lambda x: x[0])
-            n = len(items)
-
             best_total = 0
             best_p1 = 0
             best_p2 = 0
-
-            for i in range(n):
-                p1_min = items[i][0] - w
-                p1_max = items[i][0] + w
-
+            for p1_i, p2_i, _ in items:
                 sum_w = 0
                 sum_p1w = 0
                 sum_p2w = 0
-
-                for j in range(i, n):
-                    p1, p2, weight = items[j]
-
-                    if p1 > p1_max:
-                        break
-
-                    if p2_min := (items[i][1] - w):
-                        pass
-
-                    if abs(items[i][1] - p2) <= w:
-                        sum_w += weight
-                        sum_p1w += p1 * weight
-                        sum_p2w += p2 * weight
-
+                for p1_j, p2_j, wj in items:
+                    if abs(p1_i - p1_j) <= w and abs(p2_i - p2_j) <= w:
+                        sum_w += wj
+                        sum_p1w += p1_j * wj
+                        sum_p2w += p2_j * wj
                 if sum_w > best_total:
                     best_total = sum_w
                     best_p1 = sum_p1w // sum_w
                     best_p2 = sum_p2w // sum_w
-
             return best_p1, best_p2, best_total
 
         best_pair = None
         best = (None, None, 0)
-
         for pair, items in by_pair.items():
             c_p1, c_p2, total = best_window(items, window)
-
             if total > best[2]:
                 best_pair = pair
                 best = (c_p1, c_p2, total)
 
         if best_pair is None:
             return None
-
-        c1, c2 = best_pair
-        p1, p2, total = best
-
-        return (c1, p1, c2, p2), total
-
+        (c1, c2) = best_pair
+        (p1, p2, _total) = best
         return (c1, p1, c2, p2), best[2]
 
     def parse_sa_entries(self, sa_tag: str | None) -> list[tuple]:
@@ -863,7 +844,7 @@ class FusionDetector:
             return
         left_gene, left_score = self.assign_fusion_gene_cached(left_chr, left_pos)
         right_gene, right_score = self.assign_fusion_gene_cached(sa_chr, right_pos)
-        if left_gene is not None and right_gene is not None and left_gene != right_gene:
+        if left_gene is not None and right_gene is not None:
             self.record_fusion(left_gene, right_gene, read.query_name, left_chr, left_pos, sa_chr, right_pos,
                                left_score=left_score, right_score=right_score)
 
@@ -1006,81 +987,30 @@ class FusionDetector:
                 return True
         return False
 
-    def _is_readthrough_pair(self, gene1: str | None, gene2: str | None) -> bool:
-        """Return whether the pair matches a readthrough parent/component or its two components."""
-        if not gene1 or not gene2:
-            return False
-        pair = frozenset((self.canonical_locus_name(gene1), self.canonical_locus_name(gene2)))
-        return pair in getattr(self, "_readthrough_gene_pairs", set())
-
     def _build_readthrough_gene_pair_cache(self) -> None:
-        """Precompute recognized parent/component and component/component label pairs."""
+        """Index readthrough names and component pairs by chromosome."""
+        self._readthrough_gene_pairs: set[tuple[str, frozenset[str]]] = set()
+        self._readthrough_components: dict[tuple[str, str], list[GeneMetadata]] = defaultdict(list)
         if self.interval_index is None:
             return
-        gene_metadata = self.interval_index.gene_metadata
         for parent_id, components in self.interval_index.readthrough_gene_components.items():
-            parent = gene_metadata.get(parent_id)
-            parent_name = self.canonical_locus_name(parent.gene_name) if parent else None
-            component_names = sorted({
-                self.canonical_locus_name(component.gene_name)
-                for component in components
-                if component.gene_name
-            })
-            if parent_name:
-                self._readthrough_components_by_parent_name.setdefault(parent_name, []).append(components)
-                for component_name in component_names:
-                    self._readthrough_gene_pairs.add(frozenset((parent_name, component_name)))
-            for i, gene1 in enumerate(component_names):
-                for gene2 in component_names[i + 1:]:
-                    self._readthrough_gene_pairs.add(frozenset((gene1, gene2)))
+            parent = self.interval_index.gene_metadata[parent_id]
+            name = self.canonical_locus_name(parent.gene_name)
+            names = {self.canonical_locus_name(g.gene_name) for g in components}
+            if not name or len(names) != 2 or name in names:
+                continue
+            self._readthrough_components[parent.chrom, name].extend(components)
+            self._readthrough_gene_pairs.add((parent.chrom, frozenset(names)))
+            for component in names:
+                self._readthrough_gene_pairs.add((parent.chrom, frozenset((name, component))))
 
-    def resolve_readthrough_gene_pair(self, gene1: str | None, gene2: str | None,
-                                      left_chr: str, left_pos: int,
-                                      right_chr: str, right_pos: int) -> tuple[str | None, str | None]:
-        """Replace an annotated readthrough parent label with its breakpoint-matched component."""
-        interval_index = self.interval_index
-        if interval_index is None or not gene1 or not gene2:
-            return gene1, gene2
-
-        canonical_gene1 = self.canonical_locus_name(gene1)
-        canonical_gene2 = self.canonical_locus_name(gene2)
-        breakpoints = ((left_chr, left_pos), (right_chr, right_pos))
-        readthrough_components = getattr(self, "_readthrough_components_by_parent_name", {})
-        for parent_name, replacing_gene1 in (
-                (canonical_gene1, True), (canonical_gene2, False)):
-            for components in readthrough_components.get(parent_name, []):
-                other_name = canonical_gene2 if replacing_gene1 else canonical_gene1
-                component_names = {
-                    self.canonical_locus_name(component.gene_name)
-                    for component in components
-                    if component.gene_name
-                }
-                partner_is_component = other_name in component_names
-                candidates = [
-                    component for component in components
-                    if component.gene_name
-                    and (not partner_is_component
-                         or self.canonical_locus_name(component.gene_name) != other_name)
-                ]
-                if not candidates or not any(
-                        chrom == component.chrom for chrom, _ in breakpoints for component in candidates):
-                    continue
-
-                def distance_to_breakpoint(component) -> float:
-                    distances = [
-                        0 if component.start <= pos <= component.end
-                        else min(abs(pos - component.start), abs(pos - component.end))
-                        for chrom, pos in breakpoints
-                        if chrom == component.chrom
-                    ]
-                    return min(distances) if distances else float("inf")
-
-                component = min(candidates, key=lambda item: (distance_to_breakpoint(item), item.gene_id))
-                component_name = self.canonical_locus_name(component.gene_name)
-                if replacing_gene1:
-                    return component_name, gene2
-                return gene1, component_name
-        return gene1, gene2
+    def _resolve_readthrough_component(self, gene: str, chrom: str, pos: int) -> str:
+        """Use only the breakpoint belonging to this gene, before sorting the pair."""
+        components = self._readthrough_components.get((chrom, gene))
+        if not components:
+            return gene
+        closest = min(components, key=lambda g: (max(g.start - pos, pos - g.end, 0), g.gene_id))
+        return self.canonical_locus_name(closest.gene_name)
 
     def _apply_classification_and_filters(self, meta, flags, c1, p1, c2, p2,
                                           g1_name, r1, g2_name, r2,
@@ -1089,7 +1019,7 @@ class FusionDetector:
         # classify
         g1 = meta.get("left_gene")
         g2 = meta.get("right_gene")
-        if self._is_readthrough_pair(g1, g2):
+        if c1 == c2 and (c1, frozenset((g1, g2))) in self._readthrough_gene_pairs:
             flags["class"] = "cis-SAGe"
         elif g1_name and g2_name:
             if g1 == g2:

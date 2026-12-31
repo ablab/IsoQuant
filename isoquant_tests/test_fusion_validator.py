@@ -511,8 +511,8 @@ class TestConfidence:
         meta_reconstructed = {
             "support": 1,
             "reconstruction_ok": True,
-            "realignment_hits": 0,
-            "best_hit_mapq": 0,
+            "realignment_hits": 3,
+            "best_hit_mapq": 30,
         }
         assert self.validator.confidence(meta_reconstructed) == pytest.approx(
             self.validator.confidence(meta_unreconstructed)

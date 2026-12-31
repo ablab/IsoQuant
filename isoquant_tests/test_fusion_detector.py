@@ -650,6 +650,12 @@ class TestStateManagement:
 
 
 class TestClusterBreakpoints:
+    def test_center_includes_neighbors_on_both_sides(self):
+        detector = FusionDetector.__new__(FusionDetector)
+        counts = {("chr1", 90, "chr2", 190): 1, ("chr1", 100, "chr2", 200): 2,
+                  ("chr1", 110, "chr2", 210): 1, ("chr1", 100, "chr2", 400): 3}
+        assert detector.cluster_breakpoints(counts, window=10) == (("chr1", 100, "chr2", 200), 4)
+
     """Test breakpoint clustering."""
 
     @patch('isoquant_lib.fusion.fusion_detector.gffutils.FeatureDB')
@@ -844,75 +850,70 @@ class TestValidationWithoutReconstruction:
 
 
 class TestReadthroughClassification:
-    @pytest.mark.parametrize(
-        "gene_pair",
-        [
-            ("NUDT3-RPS10", "NUDT3"),
-            ("NUDT3", "RPS10"),
-        ],
-    )
-    def test_readthrough_pairs_are_classified_as_cis_sage(self, gene_pair):
+    @pytest.fixture
+    def detector(self):
         parent = GeneMetadata("RT", "NUDT3-RPS10", "chr1", 100, 300, ())
         component1 = GeneMetadata("G1", "NUDT3", "chr1", 110, 180, ())
         component2 = GeneMetadata("G2", "RPS10", "chr1", 210, 280, ())
-        detector = FusionDetector.__new__(FusionDetector)
-        detector.interval_index = SimpleNamespace(
+        index = SimpleNamespace(
             gene_metadata={"RT": parent},
             readthrough_gene_components={"RT": [component1, component2]},
         )
-        detector._readthrough_gene_pairs = set()
-        detector._build_readthrough_gene_pair_cache()
+        with patch("isoquant_lib.fusion.fusion_detector.gffutils.FeatureDB"), \
+                patch("isoquant_lib.fusion.fusion_detector.GenomicIntervalIndex", return_value=index):
+            detector = FusionDetector("reads.bam", "genes.db", None)
+        detector.resolve_gene_name = lambda name: name
+        detector.get_gene_biotype = lambda *args, **kwargs: "protein_coding"
+        return detector
+
+    @pytest.mark.parametrize("gene_pair", [("NUDT3-RPS10", "NUDT3"), ("NUDT3", "RPS10")])
+    def test_readthrough_pairs_are_classified_as_cis_sage(self, detector, gene_pair):
         meta = {"left_gene": gene_pair[0], "right_gene": gene_pair[1]}
         flags = {"class": "canonical", "is_valid": True, "reasons": []}
-
         detector._apply_classification_and_filters(
             meta, flags, "chr1", 120, "chr1", 270,
             gene_pair[0], "exonic", gene_pair[1], "exonic",
             require_gene_names=True, max_intra_chr_distance=None,
         )
-
         assert flags["class"] == "cis-SAGe"
 
-    def test_readthrough_parent_label_resolves_to_other_component(self):
-        parent = GeneMetadata("RT", "BCL2L2-PABPN1", "chr14", 23320000, 23326000, ())
-        component1 = GeneMetadata("G1", "BCL2L2", "chr14", 23320000, 23325190, ())
-        component2 = GeneMetadata("G2", "PABPN1", "chr14", 23325200, 23326000, ())
-        detector = FusionDetector.__new__(FusionDetector)
-        detector.interval_index = SimpleNamespace(
-            gene_metadata={"RT": parent},
-            readthrough_gene_components={"RT": [component1, component2]},
-        )
-        detector._readthrough_gene_pairs = set()
-        detector._readthrough_components_by_parent_name = {}
-        detector._build_readthrough_gene_pair_cache()
-
-        resolved_pair = detector.resolve_readthrough_gene_pair(
-            "BCL2L2-PABPN1", "PABPN1", "chr14", 23325186, "chr14", 23325227
-        )
-
-        assert resolved_pair == ("BCL2L2", "PABPN1")
-
-    def test_readthrough_pair_classifies_without_breakpoint_gene_context(self):
-        parent = GeneMetadata("RT", "NUDT3-RPS10", "chr1", 100, 300, ())
-        component1 = GeneMetadata("G1", "NUDT3", "chr1", 110, 180, ())
-        component2 = GeneMetadata("G2", "RPS10", "chr1", 210, 280, ())
-        detector = FusionDetector.__new__(FusionDetector)
-        detector.interval_index = SimpleNamespace(
-            gene_metadata={"RT": parent},
-            readthrough_gene_components={"RT": [component1, component2]},
-        )
-        detector._readthrough_gene_pairs = set()
-        detector._build_readthrough_gene_pair_cache()
+    def test_readthrough_pair_classifies_without_breakpoint_gene_context(self, detector):
         flags = {"class": "canonical", "is_valid": True, "reasons": []}
-
         detector._apply_classification_and_filters(
             {"left_gene": "NUDT3", "right_gene": "RPS10"},
             flags, "chr1", 100, "chr1", 300,
             None, "intergenic", None, "intergenic",
             require_gene_names=True, max_intra_chr_distance=None,
         )
-
         assert flags["class"] == "cis-SAGe"
+
+    @pytest.mark.parametrize("chrom1, chrom2", [("chr1", "chr2"), ("chr2", "chr2")])
+    def test_annotation_is_chromosome_specific(self, detector, chrom1, chrom2):
+        flags = {"class": "canonical", "is_valid": True, "reasons": []}
+        detector._apply_classification_and_filters(
+            {"left_gene": "NUDT3", "right_gene": "RPS10"},
+            flags, chrom1, 120, chrom2, 270, "NUDT3", "exonic", "RPS10", "exonic",
+            require_gene_names=True, max_intra_chr_distance=None,
+        )
+        assert flags["class"] == "canonical"
+
+    def test_resolve_before_support_and_biotype_checks(self, detector):
+        detector.record_fusion("NUDT3-RPS10", "RPS10", "a", "chr1", 120, "chr1", 270, 0.9, 0.1)
+        detector.record_fusion("RPS10", "NUDT3", "b", "chr1", 270, "chr1", 120, 0.1, 0.9)
+        detector.record_fusion("NUDT3-RPS10", "NUDT3-RPS10", "c", "chr1", 270, "chr1", 120, 0.1, 0.9)
+        detector.build_metadata(min_support=3)
+        assert list(detector.fusion_metadata) == ["NUDT3--RPS10"]
+        meta = detector.fusion_metadata["NUDT3--RPS10"]
+        assert meta["support"] == 3
+        assert meta["supporting_reads"] == {"a", "b", "c"}
+        assert meta["consensus_bp"] == ("chr1", 120, "chr1", 270)
+        assert meta["left_score"] == pytest.approx(0.9)
+        assert meta["right_score"] == pytest.approx(0.1)
+        assert meta["left_biotype"] == "protein_coding"
+
+    def test_same_component_does_not_create_fusion(self, detector):
+        detector.record_fusion("NUDT3-RPS10", "NUDT3", "a", "chr1", 120, "chr1", 150)
+        assert not detector.fusion_candidates
 
 
 class TestFusionReport:

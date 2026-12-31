@@ -63,6 +63,23 @@ class TestGenomicIntervalIndex:
                 gene = self.gffutils_db[interval.data]
                 assert gene.featuretype == 'gene'
 
+    @pytest.mark.parametrize("gene_tag, transcript_tag, parent_name, expected", [
+        ("readthrough_gene", "basic", "A-B", True),
+        ("basic", "readthrough_transcript", "A-B", True),
+        ("basic", "readthrough_transcript_variant", "A-B", False),
+        ("readthrough_gene", "basic", "A-X", False),
+    ])
+    def test_readthrough_tags_and_component_names(self, gene_tag, transcript_tag, parent_name, expected):
+        genes = [SimpleNamespace(id=gene_id, chrom="chr1", start=100, end=200,
+                                 attributes={"gene_name": [name], "tag": [tag]})
+                 for gene_id, name, tag in [("RT", parent_name, gene_tag), ("G1", "A", ""), ("G2", "B", "")]]
+        transcript = SimpleNamespace(id="T", chrom="chr1", start=100, end=200,
+                                     attributes={"Parent": ["RT"], "tag": [transcript_tag]})
+        db = MagicMock()
+        db.features_of_type.side_effect = {"gene": genes, "transcript": [transcript], "exon": []}.get
+        index = GenomicIntervalIndex(db)
+        assert ("RT" in index.readthrough_gene_components) == expected
+
     def test_readthrough_transcript_maps_overlapping_component_genes(self):
         """Readthrough metadata uses exact tags and cached overlapping gene records."""
         genes = [
