@@ -845,22 +845,18 @@ class ReadAssignment:
 
     @property
     def corrected_polya_info(self) -> PolyAInfo | None:
-        """Tail calls in corrected-exon coordinates, preserving which tails were detected."""
+        """Treat a rescued 3' tail as external to the corrected exons, keeping the raw calls intact."""
         info = self.polya_info
         attrs = self.additional_attributes
         if info is None or not ("corrected_polya_pos" in attrs or "corrected_polyt_pos" in attrs):
             return info
         corrected = copy(info)
         if "corrected_polya_pos" in attrs:
-            if info.external_polya_pos != -1:
-                corrected.external_polya_pos = attrs["corrected_polya_pos"]
-            if info.internal_polya_pos != -1:
-                corrected.internal_polya_pos = attrs["corrected_polya_pos"]
+            corrected.external_polya_pos = attrs["corrected_polya_pos"]
+            corrected.internal_polya_pos = -1
         if "corrected_polyt_pos" in attrs:
-            if info.external_polyt_pos != -1:
-                corrected.external_polyt_pos = attrs["corrected_polyt_pos"]
-            if info.internal_polyt_pos != -1:
-                corrected.internal_polyt_pos = attrs["corrected_polyt_pos"]
+            corrected.external_polyt_pos = attrs["corrected_polyt_pos"]
+            corrected.internal_polyt_pos = -1
         return corrected
 
     def set_assignment(self, assignment_type: ReadAssignmentType, match=None) -> None:

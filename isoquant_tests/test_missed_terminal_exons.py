@@ -173,14 +173,16 @@ class TestFullLengthReadStart:
     def test_restores_first_exon(self):
         read_exons = [(300, 400), (500, 550)]
         events = verified_events(read_exons, NO_POLYA, "plus_tss", fl_data=True)
-        assert correct(read_exons, [("plus_tss", events)], make_params(fl_data=True)) == \
-            [(192, 200), (300, 400), (500, 550)]
+        assignment = corrected_assignment(read_exons, [("plus_tss", events)], make_params(fl_data=True))
+        assert assignment.corrected_exons == [(192, 200), (300, 400), (500, 550)]
+        assert assignment.corrected_polya_info is NO_POLYA
 
     def test_restores_first_exon_minus(self):
         read_exons = [(150, 200), (300, 400)]
         events = verified_events(read_exons, NO_POLYA, "minus_tss", fl_data=True)
-        assert correct(read_exons, [("minus_tss", events)], make_params(fl_data=True)) == \
-            [(150, 200), (300, 400), (500, 508)]
+        assignment = corrected_assignment(read_exons, [("minus_tss", events)], make_params(fl_data=True))
+        assert assignment.corrected_exons == [(150, 200), (300, 400), (500, 508)]
+        assert assignment.corrected_polya_info is NO_POLYA
 
 
 class TestExonCorrector:
@@ -284,9 +286,11 @@ class TestExonCorrector:
         assert correct(read_exons, [("plus", [missed])], make_params()) == read_exons
 
     @pytest.mark.parametrize("transcript,exons,raw,expected", [
-        ("plus", [(150, 200), (300, 400)], (401, -1, 396, -1), (509, -1, 509, -1)),
+        ("plus", [(150, 200), (300, 400)], (401, -1, 396, -1), (509, -1, -1, -1)),
+        ("minus", [(200, 300), (400, 450)], (-1, 199, -1, 204), (-1, 91, -1, -1)),
         ("minus", [(200, 300), (400, 450)], (-1, 199, -1, -1), (-1, 91, -1, -1)),
-        ("plus", [(150, 200), (300, 400)], (-1, -1, 396, -1), (-1, -1, 509, -1)),
+        ("plus", [(150, 200), (300, 400)], (-1, -1, 396, -1), (509, -1, -1, -1)),
+        ("minus", [(200, 300), (400, 450)], (-1, -1, -1, 204), (-1, 91, -1, -1)),
     ])
     def test_tail_coordinates_after_rescue(self, transcript: str, exons: Exons,
                                           raw: tuple[int, ...], expected: tuple[int, ...]) -> None:
@@ -301,6 +305,10 @@ class TestExonCorrector:
          MatchEventSubtype.correct_polya_site_right, 509, 508),
         ("minus", [(200, 300), (400, 450)], PolyAInfo(-1, 199, -1, -1),
          MatchEventSubtype.correct_polya_site_left, 91, 92),
+        ("plus", [(150, 200), (300, 400)], PolyAInfo(-1, -1, 396, -1),
+         MatchEventSubtype.correct_polya_site_right, 509, 508),
+        ("minus", [(200, 300), (400, 450)], PolyAInfo(-1, -1, -1, 204),
+         MatchEventSubtype.correct_polya_site_left, 91, 92),
     ])
     def test_rescued_site_and_inclusive_model_end(self, transcript, exons, info, event_type, site, end):
         events = verified_events(exons, info, transcript)
@@ -312,9 +320,9 @@ class TestExonCorrector:
         assert counter._extract_position(assignment) == site
         assert TranscriptEndProcessor._confirmed_polya_end(assignment, assignment.strand) == end
 
-    def test_unrestored_end_keeps_original_tail(self) -> None:
+    @pytest.mark.parametrize("info", [PolyAInfo(401, -1, -1, -1), PolyAInfo(-1, -1, 396, -1)])
+    def test_unrestored_end_keeps_original_tail(self, info: PolyAInfo) -> None:
         exons = [(150, 200), (300, 400)]
-        info = PolyAInfo(401, -1, -1, -1)
         events = verified_events(exons, info, "plus")
         assignment = corrected_assignment(exons, [("plus", events)], make_params(correct=False), info)
         assert assignment.corrected_polya_info is info
