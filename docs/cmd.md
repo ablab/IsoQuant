@@ -282,11 +282,12 @@ Space-separated list of analyses to run. Supported values (short aliases in brac
   - Splice junction counts (`*.splice_junction_counts.tsv`);
   - Intron retention counts (`*.intron_retention_counts.tsv`): reads retaining vs splicing out each reference intron;
   
-* `fusion` (requires gene annotation): fusion gene detection, produces:
-  - Fusion gene predictions (`SAMPLE_ID.fusions.tsv`, one file per sample combining all its BAM files).
-  When `fusion` is the only requested analysis, IsoQuant skips barcode calling, read assignment,
-  quantification, and transcript model construction. Reads are still mapped first when the input
-  requires mapping. When combined with other analyses, fusion detection runs after them.
+* `fusion` requires `--genedb` and writes one `SAMPLE_ID.fusions.tsv` per sample,
+  combining all its long-read BAMs. IsoQuant maps unaligned reads first.
+  Running `--analysis fusion` alone skips barcode calling, molecule splitting, read
+  assignment, quantification and transcript discovery. If detection fails, the
+  command exits with an error. Use `--resume` to retry unfinished samples.
+  When you request other analyses alongside `fusion`, IsoQuant runs those first.
 
 * `velocity` (requires gene annotation and a single-cell/spatial mode): 
   per-cell spliced/unspliced counts for RNA velocity analysis, produces:
