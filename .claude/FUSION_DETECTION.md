@@ -83,7 +83,9 @@ fusion_metadata         Dict[fusion_key, dict]                        # filled b
 
 `fusion_key` is the alphabetically-sorted `"GENE_A--GENE_B"`. Sorting avoids
 duplicate entries for left/right orientation. Scores and breakpoint coordinates
-follow the same order as the gene symbols.
+follow the same order as the gene symbols. Each read name contributes one
+observation per gene pair. The first accepted SA entry takes precedence over
+any later soft-clip hit for the same pair.
 
 ### 3. Metadata build — `FusionMetadata.process_all`
 
@@ -133,7 +135,7 @@ Wrapper inside `FusionDetector.validate_candidates(min_support=2, ...)`:
      contigs, gene names starting with `MT-`). Fusion-transcript reconstruction
      and its dependent realignment are not run during validation.
    - **Gate 4**: cis-SAGe policy enforcement (`allow_cis_sage=True` by default).
-   - **Gate 5**: confidence threshold `0.30` with `support < 2` cutoff.
+   - **Gate 5**: confidence threshold `0.20` with `support < 2` cutoff.
 
 ### 5. Confidence score — `FusionValidator.confidence`
 
@@ -195,7 +197,7 @@ RightGene RightBiotype RightScore RightChromosome RightBreakpoint
 SupportingReads  FusionName  Class  Confidence
 ```
 
-Default report filters (in `report()`): `confidence ≥ 0.3`,
+Default report filters (in `report()`): `confidence ≥ 0.2`,
 `class in ("canonical", "cis-SAGe")`, `only_valid=False` (invalid entries are
 included for debugging; filter reasons are not included in the TSV). Readthrough
 parent labels are resolved to component genes at the breakpoints, and annotated

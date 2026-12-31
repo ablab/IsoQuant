@@ -11,6 +11,9 @@ from isoquant_lib.fusion.genomic_interval_index import GeneMetadata, GenomicInte
 logger = logging.getLogger('IsoQuant')
 ANTISENSE_SUFFIX_RE = re.compile(r"-(AS\d+|DT|DIVERGENT|NAT)$", re.IGNORECASE)
 
+# Two supporting reads contribute 0.2 before gene-specific bonuses or penalties.
+DEFAULT_MIN_CONFIDENCE = 0.2
+
 # Module-level caches
 _CONTEXT_CACHE = {}  # (chrom, pos) → (gene_name, region_type)
 _GENE_ASSIGNMENT_CACHE = {}  # (chrom, pos) → (gene_name, score)
@@ -666,6 +669,10 @@ class FusionDetector:
             chrom1, pos1, chrom2, pos2 = chrom2, pos2, chrom1, pos1
             left_score, right_score = right_score, left_score
         fusion_key = f"{left_gene}--{right_gene}"
+        # SA records precede soft-clip realignment. A second observation of the
+        # same read and gene pair must not add another vote to the cluster.
+        if read_name in self.fusion_candidates[fusion_key]:
+            return False
         self.fusion_assigned_pairs[fusion_key][read_name] = (left_gene, right_gene)
         self.fusion_candidates[fusion_key].add(read_name)
         # Store breakpoint without strand information: (chrom1, pos1, chrom2, pos2)
@@ -1145,7 +1152,7 @@ class FusionDetector:
                             require_gene_names: bool = True,
                             allow_cis_sage: bool = True,
                             max_intra_chr_distance: int | None = None,
-                            min_confidence_threshold: float = 0.30,
+                            min_confidence_threshold: float = DEFAULT_MIN_CONFIDENCE,
                             low_confidence_support_cutoff: int = 2) -> None:
         """Run the validation pipeline: gating, classification, and scoring."""
         self.build_metadata(min_support=min_support)
@@ -1208,7 +1215,7 @@ class FusionDetector:
     def report(self, output_path: str = "fusion_candidates.tsv",
                min_support: int = 2,
                include_classes: tuple = ("canonical", "cis-SAGe"),
-               min_confidence: float = 0.3,
+               min_confidence: float = DEFAULT_MIN_CONFIDENCE,
                only_valid: bool = False) -> None:
         """Validate candidates and write the fusion report TSV."""
         self.validate_candidates(min_support=min_support)

@@ -383,7 +383,7 @@ Each side's score and breakpoint refer to the gene on that side.
 * `LeftScore` / `RightScore` give the mean per-read assignment scores.
 * `LeftChromosome` / `RightChromosome` identify the breakpoint chromosomes.
 * `LeftBreakpoint` / `RightBreakpoint` give the consensus genomic coordinates.
-* `SupportingReads` gives the support for the consensus breakpoint cluster.
+* `SupportingReads` counts distinct read names in the consensus breakpoint cluster.
 * `FusionName` combines the partners as `LeftGene-RightGene`.
 * `Class` gives the fusion classification.
 * `Confidence` ranges from 0 to 1 and reflects clustered support and gene-specific adjustments.
@@ -392,6 +392,8 @@ IsoQuant resolves annotated readthrough names to their component genes at each
 breakpoint before counting support. It classifies annotated component pairs on
 the same chromosome as `cis-SAGe`.
 
-The default report includes `canonical` and `cis-SAGe` calls with `Confidence` ≥ 0.3.
+The default report includes `canonical` and `cis-SAGe` calls with `Confidence` ≥ 0.2.
+Two supporting reads reach this threshold before gene-specific adjustments.
+Transcript reconstruction and realignment no longer contribute to confidence.
 A reported call can still fail a validation check. The TSV no longer includes
 the `Valid` and `Reasons` columns.

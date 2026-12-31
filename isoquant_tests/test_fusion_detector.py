@@ -911,12 +911,39 @@ class TestReadthroughClassification:
         assert meta["right_score"] == pytest.approx(0.1)
         assert meta["left_biotype"] == "protein_coding"
 
+    def test_repeat_observation_does_not_inflate_read_support(self, detector):
+        detector.record_fusion("NUDT3-RPS10", "RPS10", "a", "chr1", 120, "chr1", 270, 0.9, 0.1)
+        detector.record_fusion("RPS10", "NUDT3", "a", "chr1", 269, "chr1", 119, 0.3, 0.4)
+        detector.record_fusion("NUDT3", "RPS10", "b", "chr1", 120, "chr1", 270, 0.9, 0.1)
+        detector.build_metadata(min_support=2)
+        meta = detector.fusion_metadata["NUDT3--RPS10"]
+        assert meta["support"] == 2
+        assert meta["consensus_bp"] == ("chr1", 120, "chr1", 270)
+        assert meta["left_score"] == pytest.approx(0.9)
+        assert meta["right_score"] == pytest.approx(0.1)
+
     def test_same_component_does_not_create_fusion(self, detector):
         detector.record_fusion("NUDT3-RPS10", "NUDT3", "a", "chr1", 120, "chr1", 150)
         assert not detector.fusion_candidates
 
 
 class TestFusionReport:
+    def test_two_supporting_reads_pass_default_confidence_without_realignment(self, tmp_path):
+        with patch("isoquant_lib.fusion.fusion_detector.gffutils.FeatureDB"), \
+                patch("isoquant_lib.fusion.fusion_detector.GenomicIntervalIndex"):
+            detector = FusionDetector("reads.bam", "genes.db", None)
+        detector.resolve_gene_name = lambda name: name
+        detector.get_gene_biotype = lambda *args, **kwargs: "protein_coding"
+        detector._context_query = lambda chrom, pos: ("GENE1" if chrom == "chr1" else "GENE2", "exonic")
+        for read in ("r1", "r2"):
+            detector.record_fusion("GENE1", "GENE2", read, "chr1", 100, "chr2", 200)
+        report = tmp_path / "calls.tsv"
+        detector.report(output_path=str(report))
+        header, row = report.read_text().splitlines()
+        call = dict(zip(header.split("\t"), row.split("\t")))
+        assert call["SupportingReads"] == "2"
+        assert call["Confidence"] == "0.200"
+
     @patch("isoquant_lib.fusion.fusion_detector.FusionValidator")
     def test_report_omits_valid_and_reasons_columns(self, mock_validator, tmp_path):
         detector = FusionDetector.__new__(FusionDetector)
