@@ -28,6 +28,8 @@ compares each read's profile to the reference `gene_info`:
 The resulting `ReadAssignment` ("source") is serialized (carries `corrected_exons`,
 `polya_info`, barcode/UMI, read groups, …) and is the input to construction.
 
+For ambiguous reads, see [how transcript ID ordering can affect exon correction](future_dev.md).
+
 ### Genic reads without a transcript — the two `gene_assignment_type` tiers
 
 A read can overlap a gene body yet resemble no isoform: the `genic` / `genic_intron`
