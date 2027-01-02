@@ -1,7 +1,9 @@
 import pytest
 import logging
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 from isoquant_lib.fusion.fusion_detector import FusionDetector, _CIGAR_CACHE
+from isoquant_lib.fusion.genomic_interval_index import GeneMetadata
 
 logger = logging.getLogger('IsoQuant')
 
@@ -648,6 +650,12 @@ class TestStateManagement:
 
 
 class TestClusterBreakpoints:
+    def test_center_includes_neighbors_on_both_sides(self):
+        detector = FusionDetector.__new__(FusionDetector)
+        counts = {("chr1", 90, "chr2", 190): 1, ("chr1", 100, "chr2", 200): 2,
+                  ("chr1", 110, "chr2", 210): 1, ("chr1", 100, "chr2", 400): 3}
+        assert detector.cluster_breakpoints(counts, window=10) == (("chr1", 100, "chr2", 200), 4)
+
     """Test breakpoint clustering."""
 
     @patch('isoquant_lib.fusion.fusion_detector.gffutils.FeatureDB')
@@ -815,6 +823,157 @@ class TestMitochondrialFiltering:
             reference_fasta=None
         )
         assert detector._is_mitochondrial_candidate("chr1", "chr2", "BRCA1", "TP53") is False
+
+
+class TestValidationWithoutReconstruction:
+    @patch("isoquant_lib.fusion.fusion_detector.FusionValidator")
+    def test_validation_does_not_reconstruct_transcripts(self, mock_validator):
+        detector = FusionDetector.__new__(FusionDetector)
+        detector.fusion_metadata = {
+            "GENE1--GENE2": {
+                "left_gene": "GENE1",
+                "right_gene": "GENE2",
+                "support": 3,
+                "consensus_bp": ("chr1", 100, "chr2", 200),
+            }
+        }
+        detector.build_metadata = MagicMock()
+        detector._clear_read_level_data = MagicMock()
+        detector._context_query = MagicMock(return_value=("GENE1", "exonic"))
+        detector.reconstruct_fusion_transcript = MagicMock()
+        mock_validator.return_value.confidence.return_value = 0.5
+
+        detector.validate_candidates()
+
+        detector.reconstruct_fusion_transcript.assert_not_called()
+        assert "reconstruction_ok" not in detector.fusion_metadata["GENE1--GENE2"]
+
+
+class TestReadthroughClassification:
+    @pytest.fixture
+    def detector(self):
+        parent = GeneMetadata("RT", "NUDT3-RPS10", "chr1", 100, 300, ())
+        component1 = GeneMetadata("G1", "NUDT3", "chr1", 110, 180, ())
+        component2 = GeneMetadata("G2", "RPS10", "chr1", 210, 280, ())
+        index = SimpleNamespace(
+            gene_metadata={"RT": parent},
+            readthrough_gene_components={"RT": [component1, component2]},
+        )
+        with patch("isoquant_lib.fusion.fusion_detector.gffutils.FeatureDB"), \
+                patch("isoquant_lib.fusion.fusion_detector.GenomicIntervalIndex", return_value=index):
+            detector = FusionDetector("reads.bam", "genes.db", None)
+        detector.resolve_gene_name = lambda name: name
+        detector.get_gene_biotype = lambda *args, **kwargs: "protein_coding"
+        return detector
+
+    @pytest.mark.parametrize("gene_pair", [("NUDT3-RPS10", "NUDT3"), ("NUDT3", "RPS10")])
+    def test_readthrough_pairs_are_classified_as_cis_sage(self, detector, gene_pair):
+        meta = {"left_gene": gene_pair[0], "right_gene": gene_pair[1]}
+        flags = {"class": "canonical", "is_valid": True, "reasons": []}
+        detector._apply_classification_and_filters(
+            meta, flags, "chr1", 120, "chr1", 270,
+            gene_pair[0], "exonic", gene_pair[1], "exonic",
+            require_gene_names=True, max_intra_chr_distance=None,
+        )
+        assert flags["class"] == "cis-SAGe"
+
+    def test_readthrough_pair_classifies_without_breakpoint_gene_context(self, detector):
+        flags = {"class": "canonical", "is_valid": True, "reasons": []}
+        detector._apply_classification_and_filters(
+            {"left_gene": "NUDT3", "right_gene": "RPS10"},
+            flags, "chr1", 100, "chr1", 300,
+            None, "intergenic", None, "intergenic",
+            require_gene_names=True, max_intra_chr_distance=None,
+        )
+        assert flags["class"] == "cis-SAGe"
+
+    @pytest.mark.parametrize("chrom1, chrom2", [("chr1", "chr2"), ("chr2", "chr2")])
+    def test_annotation_is_chromosome_specific(self, detector, chrom1, chrom2):
+        flags = {"class": "canonical", "is_valid": True, "reasons": []}
+        detector._apply_classification_and_filters(
+            {"left_gene": "NUDT3", "right_gene": "RPS10"},
+            flags, chrom1, 120, chrom2, 270, "NUDT3", "exonic", "RPS10", "exonic",
+            require_gene_names=True, max_intra_chr_distance=None,
+        )
+        assert flags["class"] == "canonical"
+
+    def test_resolve_before_support_and_biotype_checks(self, detector):
+        detector.record_fusion("NUDT3-RPS10", "RPS10", "a", "chr1", 120, "chr1", 270, 0.9, 0.1)
+        detector.record_fusion("RPS10", "NUDT3", "b", "chr1", 270, "chr1", 120, 0.1, 0.9)
+        detector.record_fusion("NUDT3-RPS10", "NUDT3-RPS10", "c", "chr1", 270, "chr1", 120, 0.1, 0.9)
+        detector.build_metadata(min_support=3)
+        assert list(detector.fusion_metadata) == ["NUDT3--RPS10"]
+        meta = detector.fusion_metadata["NUDT3--RPS10"]
+        assert meta["support"] == 3
+        assert meta["supporting_reads"] == {"a", "b", "c"}
+        assert meta["consensus_bp"] == ("chr1", 120, "chr1", 270)
+        assert meta["left_score"] == pytest.approx(0.9)
+        assert meta["right_score"] == pytest.approx(0.1)
+        assert meta["left_biotype"] == "protein_coding"
+
+    def test_repeat_observation_does_not_inflate_read_support(self, detector):
+        detector.record_fusion("NUDT3-RPS10", "RPS10", "a", "chr1", 120, "chr1", 270, 0.9, 0.1)
+        detector.record_fusion("RPS10", "NUDT3", "a", "chr1", 269, "chr1", 119, 0.3, 0.4)
+        detector.record_fusion("NUDT3", "RPS10", "b", "chr1", 120, "chr1", 270, 0.9, 0.1)
+        detector.build_metadata(min_support=2)
+        meta = detector.fusion_metadata["NUDT3--RPS10"]
+        assert meta["support"] == 2
+        assert meta["consensus_bp"] == ("chr1", 120, "chr1", 270)
+        assert meta["left_score"] == pytest.approx(0.9)
+        assert meta["right_score"] == pytest.approx(0.1)
+
+    def test_same_component_does_not_create_fusion(self, detector):
+        detector.record_fusion("NUDT3-RPS10", "NUDT3", "a", "chr1", 120, "chr1", 150)
+        assert not detector.fusion_candidates
+
+
+class TestFusionReport:
+    def test_two_supporting_reads_pass_default_confidence_without_realignment(self, tmp_path):
+        with patch("isoquant_lib.fusion.fusion_detector.gffutils.FeatureDB"), \
+                patch("isoquant_lib.fusion.fusion_detector.GenomicIntervalIndex"):
+            detector = FusionDetector("reads.bam", "genes.db", None)
+        detector.resolve_gene_name = lambda name: name
+        detector.get_gene_biotype = lambda *args, **kwargs: "protein_coding"
+        detector._context_query = lambda chrom, pos: ("GENE1" if chrom == "chr1" else "GENE2", "exonic")
+        for read in ("r1", "r2"):
+            detector.record_fusion("GENE1", "GENE2", read, "chr1", 100, "chr2", 200)
+        report = tmp_path / "calls.tsv"
+        detector.report(output_path=str(report))
+        header, row = report.read_text().splitlines()
+        call = dict(zip(header.split("\t"), row.split("\t")))
+        assert call["SupportingReads"] == "2"
+        assert call["Confidence"] == "0.200"
+
+    @patch("isoquant_lib.fusion.fusion_detector.FusionValidator")
+    def test_report_omits_valid_and_reasons_columns(self, mock_validator, tmp_path):
+        detector = FusionDetector.__new__(FusionDetector)
+        detector.fusion_metadata = {
+            "GENE1--GENE2": {
+                "left_gene": "GENE1",
+                "right_gene": "GENE2",
+                "left_biotype": "protein_coding",
+                "right_biotype": "protein_coding",
+                "left_score": 0.9,
+                "right_score": 0.8,
+                "support": 3,
+                "consensus_bp": ("chr1", 100, "chr2", 200),
+                "class": "cis-SAGe",
+                "confidence": 0.95,
+                "reasons": [],
+            }
+        }
+        detector.validate_candidates = MagicMock()
+        output_path = tmp_path / "fusions.tsv"
+
+        detector.report(output_path=str(output_path))
+
+        header, row = output_path.read_text().splitlines()
+        columns = header.split("\t")
+        assert "Valid" not in columns
+        assert "Reasons" not in columns
+        assert len(row.split("\t")) == len(columns)
+        assert row.split("\t")[columns.index("Class")] == "cis-SAGe"
+        mock_validator.return_value._merge_fully_identical.assert_called_once()
 
 
 if __name__ == "__main__":

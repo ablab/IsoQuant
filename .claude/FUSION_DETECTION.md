@@ -1,12 +1,7 @@
 # Fusion Detection
 
-Optional fusion-gene discovery stage that runs **after** the normal isoform
-pipeline when the user requests it via `--analysis fusion` (deprecated alias:
-`--fusion`). Lives on the `fusion` branch (PR ablab/IsoQuant#392) and is gated
-behind a single analysis value — no impact on the default pipeline. Both the
-new value and the deprecated flag set the internal `args.fusion` flag in
-`resolve_analyses()` (see `.claude/ANALYSIS_OPTION.md`), which the trigger block
-reads; nothing downstream changed.
+Use `--analysis fusion` to run fusion detection alone. Include `fusion` alongside
+other analyses to run detection after the isoform pipeline.
 
 ## Quick run
 
@@ -26,26 +21,24 @@ Requires `mappy>=2.24` and `intervaltree>=3.0` (already in `requirements.txt`).
 
 | File | What it holds |
 | --- | --- |
-| `isoquant_lib/fusion_detector.py` | `FusionDetector` — main class. BAM scan, breakpoint estimation, soft-clip realignment, clustering, validation orchestration, TSV reporter. |
-| `isoquant_lib/fusion_validator.py` | `FusionValidator` — biotype/multicopy/frequency filters, confidence scoring, duplicate merging. |
-| `isoquant_lib/fusion_metadata.py` | `FusionMetadata` — gating, gene assignment from canonical key, per-side biotype computation, key remapping. |
-| `isoquant_lib/genomic_interval_index.py` | `GenomicIntervalIndex` — IntervalTree wrapper around gffutils for O(log n) gene/exon coordinate lookups. |
-| `isoquant_tests/test_fusion_*.py` + `test_genomic_interval_index.py` | 161 unit tests (1 legitimately skipped). |
-| `isoquant.py` | `--analysis fusion` / deprecated `--fusion` flag (`parse_args`) resolved to `args.fusion` in `resolve_analyses`, `get_bam_files_from_samples`, `run_fusion_detection_on_samples`, the post-isoform trigger block in `run_pipeline`. |
+| `isoquant_lib/fusion/fusion_detector.py` | `FusionDetector` — main class. BAM scan, breakpoint estimation, soft-clip realignment, clustering, validation orchestration, TSV reporter. |
+| `isoquant_lib/fusion/fusion_validator.py` | `FusionValidator` — biotype/multicopy/frequency filters, confidence scoring, duplicate merging. |
+| `isoquant_lib/fusion/fusion_metadata.py` | `FusionMetadata` — gating, gene assignment from canonical key, per-side biotype computation, key remapping. |
+| `isoquant_lib/fusion/genomic_interval_index.py` | `GenomicIntervalIndex` — IntervalTree wrapper around gffutils for O(log n) gene/exon coordinate lookups. |
+| `isoquant_tests/test_fusion_*.py` + `test_genomic_interval_index.py` | Fusion tests. |
+| `isoquant.py` | Selects the pipeline stages and coordinates sample reports and checkpoints. |
 
 ## Pipeline integration
 
-`run_pipeline(args)` in `isoquant.py`:
+`run_pipeline` prepares the reference and annotation and maps unaligned reads.
+When fusion is the only requested analysis it skips barcode calling, molecule
+splitting, isoform assignment and count aggregation.
 
-1. Normal stages: barcode calling → reference prep → GTF→DB → mapping → isoform
-   assignment → count aggregation.
-2. **If `args.fusion` is set:**
-   - Collect BAMs across all samples via `get_bam_files_from_samples`.
-   - Create **one** `FusionDetector(bam_files[0], args.genedb,
-     reference_fasta=args.reference)` — the interval index and module-level
-     caches are reused across BAMs.
-   - For each BAM: `fd.bam_path = bam`, `fd.clear_state()`, `fd.detect_fusions()`,
-     `fd.report(output_path=...)`. Errors per-BAM are logged but don't abort the run.
+`run_fusion_detection` creates one detector if any sample is pending.
+`run_fusion_detection_on_samples` clears the detector state between samples,
+accumulates all long-read BAMs for each sample, then writes one report and
+checkpoint. Failed samples remain pending. A fusion-only run exits with a
+nonzero status if detection fails.
 
 No per-BAM parallelism — `--threads` is ignored by fusion detection itself.
 (Multi-sample throughput is sample-by-sample.)
@@ -69,8 +62,8 @@ unmapped). Per read:
   - Deduplicate (chr1, pos1//jitter, chr2, pos2//jitter) at
     `jitter_window=50`.
   - Assign genes via `assign_fusion_gene_cached` for both sides.
-  - If genes differ, `record_fusion(...)` adds the read to the candidate set
-    keyed by alphabetically-sorted `"GENE_A--GENE_B"`.
+  - `record_fusion` resolves each annotated readthrough parent to the component
+    nearest its breakpoint. It skips pairs that resolve to the same gene.
 - **Soft-clip realignment path** (`realign_softclip`): if the primary has a
   strong terminal clip and `mappy.Aligner` is available, realign the clipped
   subsequence against the reference, accept the first hit with mapq ≥ 20 and
@@ -89,8 +82,10 @@ fusion_metadata         Dict[fusion_key, dict]                        # filled b
 ```
 
 `fusion_key` is the alphabetically-sorted `"GENE_A--GENE_B"`. Sorting avoids
-duplicate entries for left/right orientation; the original (left, right)
-pairs are preserved per-read in `fusion_assigned_pairs` for later salvage.
+duplicate entries for left/right orientation. Scores and breakpoint coordinates
+follow the same order as the gene symbols. Each read name contributes one
+observation per gene pair. The first accepted SA entry takes precedence over
+any later soft-clip hit for the same pair.
 
 ### 3. Metadata build — `FusionMetadata.process_all`
 
@@ -134,24 +129,20 @@ Wrapper inside `FusionDetector.validate_candidates(min_support=2, ...)`:
    - **Gate 2**: consensus breakpoint exists.
    - **Classify** (`_apply_classification_and_filters`): `intragenic`
      (antisense/divergent on same locus → invalid), `cis-SAGe`
-     (same chromosome, distance ≤ `max_intra_chr_distance`),
+     (annotated readthrough pair on its chromosome, or a same-chromosome pair within `max_intra_chr_distance`),
      `intergenic` (either side unassigned), else `canonical`.
    - **Gate 3**: mitochondrial filter (`_is_mitochondrial_candidate` — chrM/MT
-     contigs, gene names starting with `MT-`). If passing, run
-     `_attempt_reconstruction_and_realignment`: fetch exons within ±100 bp of
-     each breakpoint, concatenate ref sequence, realign with mappy. Failure
-     to reconstruct or realign cleanly invalidates the fusion.
+     contigs, gene names starting with `MT-`). Fusion-transcript reconstruction
+     and its dependent realignment are not run during validation.
    - **Gate 4**: cis-SAGe policy enforcement (`allow_cis_sage=True` by default).
-   - **Gate 5**: confidence threshold `0.30` with `support < 2` cutoff.
+   - **Gate 5**: confidence threshold `0.20` with `support < 2` cutoff.
 
 ### 5. Confidence score — `FusionValidator.confidence`
 
 ```
 support_norm = min(support, 10) / 10
-recon        = 0.2 if reconstruction_ok else 0
-realign      = min(hits, 3) * 0.1 + min(best_hit_mapq, 30) / 300
 priors       = -0.30 if either side multicopy artifact, +0.20 if either side driver gene
-confidence   = clamp(support_norm + recon + realign + priors, 0, 1)
+confidence   = clamp(support_norm + priors, 0, 1)
 ```
 
 Driver whitelist (`FusionValidator.is_driver_gene`): BCR, ABL1, RUNX1,
@@ -203,12 +194,14 @@ Per-instance caches:
 ```
 LeftGene  LeftBiotype  LeftScore  LeftChromosome  LeftBreakpoint
 RightGene RightBiotype RightScore RightChromosome RightBreakpoint
-SupportingReads  FusionName  Class  Valid  Confidence  Reasons
+SupportingReads  FusionName  Class  Confidence
 ```
 
-Default report filters (in `report()`): `confidence ≥ 0.3`,
+Default report filters (in `report()`): `confidence ≥ 0.2`,
 `class in ("canonical", "cis-SAGe")`, `only_valid=False` (invalid entries are
-included for debugging, with the failure reason in the last column).
+included for debugging; filter reasons are not included in the TSV). Readthrough
+parent labels are resolved to component genes at the breakpoints, and annotated
+readthrough component pairs are classified as `cis-SAGe`.
 
 `_merge_fully_identical` runs first to collapse exact duplicate fusions
 (same genes + same consensus breakpoint).
@@ -216,21 +209,9 @@ included for debugging, with the failure reason in the last column).
 ## Tests
 
 `pytest isoquant_tests/test_fusion_*.py isoquant_tests/test_genomic_interval_index.py`
-→ 161 passed, 1 skipped.
 
-Breakdown:
-
-- `test_fusion_detector.py` — 40 tests: init, CIGAR parsing, softclip
-  detection, gene/biotype caches, breakpoint estimation, SA parsing,
-  `record_fusion`, mitochondrial filter, mocked `gffutils.FeatureDB` +
-  `GenomicIntervalIndex`.
-- `test_fusion_metadata.py` — 35 tests: gating, gene assignment from sorted
-  key, biotype computation, key remapping, supporting-reads merging.
-- `test_fusion_validator.py` — 56 tests: biotype whitelist, multicopy
-  patterns, frequency filters, driver genes, confidence formula,
-  `_merge_fully_identical`, `_remove_discarded_fusions_internal`.
-- `test_genomic_interval_index.py` — 30 tests + 1 skipped (the fixture has no
-  position with multiple overlapping genes).
+The suite checks pipeline selection and resume behavior, breakpoint clustering,
+gene assignment, readthrough annotations, scoring, filtering and report output.
 
 End-to-end: `python3 isoquant.py --test` exercises the full pipeline on the
 chr9 toy data (no fusion, since `--test` doesn't request `--analysis fusion`).
@@ -254,11 +235,7 @@ c70b89e remove unused fusion graph hooks from intron_graph
 
 Notable behavior changes from those commits:
 
-- **Fusion must be requested**. Previously fusion ran on every pipeline
-  invocation (auto-trigger after isoform detection). Now: not requested → no
-  fusion. The fusion-only early-return path was deleted; requesting fusion runs
-  isoform *and* fusion in order. Originally gated behind `--fusion`; that flag is
-  now the deprecated alias for `--analysis fusion` (both set `args.fusion`).
+- **Fusion must be requested**. The default pipeline skips fusion detection.
 - **Exon cache is lazy by default**. Eager `_build_exon_cache` walks every
   gene in the DB; for GENCODE that's tens of thousands of unused queries when
   zero fusions surface. Now `_get_cached_exons` populates on demand. The

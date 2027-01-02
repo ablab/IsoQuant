@@ -6,10 +6,13 @@ import pysam
 import mappy as mp
 from intervaltree import IntervalTree
 from .fusion_validator import FusionValidator
-from isoquant_lib.fusion.genomic_interval_index import GenomicIntervalIndex
+from isoquant_lib.fusion.genomic_interval_index import GeneMetadata, GenomicIntervalIndex
 
 logger = logging.getLogger('IsoQuant')
 ANTISENSE_SUFFIX_RE = re.compile(r"-(AS\d+|DT|DIVERGENT|NAT)$", re.IGNORECASE)
+
+# Two supporting reads contribute 0.2 before gene-specific bonuses or penalties.
+DEFAULT_MIN_CONFIDENCE = 0.2
 
 # Module-level caches
 _CONTEXT_CACHE = {}  # (chrom, pos) → (gene_name, region_type)
@@ -50,6 +53,7 @@ class FusionDetector:
         else:
             logger.warning("intervaltree not available; falling back to gffutils queries")
             self.interval_index = None
+        self._build_readthrough_gene_pair_cache()
         # Fusions are rare, so populate the exon cache lazily in _get_cached_exons
         # rather than walking every gene at init. Uncomment to switch back to eager.
         # self._build_exon_cache()
@@ -136,25 +140,28 @@ class FusionDetector:
             return _CONTEXT_CACHE[cache_key]
         try:
             genes = []
-            exons = []
+            has_exons = False
             # Try interval tree first if available
             if self.interval_index is not None:
                 genes = self.interval_index.get_genes_at(chrom, pos)
-                exons = self.interval_index.get_exons_at(chrom, pos)
+                has_exons = self.interval_index.has_exon_at(chrom, pos)
             else:
                 # Fallback to gffutils
                 genes = list(self.db.region(region=(chrom, pos, pos), featuretype='gene'))
-                exons = list(self.db.region(region=(chrom, pos, pos), featuretype='exon'))
+                has_exons = next(
+                    self.db.region(region=(chrom, pos, pos), featuretype='exon'),
+                    None,
+                ) is not None
             if genes:
                 gene_name = genes[0].attributes.get('gene_name', [genes[0].id])[0]
                 # Are we in an exon of that gene?
-                if exons:
+                if has_exons:
                     result = (gene_name, "exonic")
                 else:
                     result = (gene_name, "intronic")
             else:
                 # Not inside any gene; check if overlapping any exon
-                result = (None, ("exonic" if exons else "intergenic"))
+                result = (None, ("exonic" if has_exons else "intergenic"))
         except Exception:
             logger.debug(
                 "Context query failed for %s:%s",
@@ -519,12 +526,11 @@ class FusionDetector:
             right_gene, right_score = self.assign_fusion_gene_cached(sa_chr, right_pos)
             if left_gene is None or right_gene is None:
                 continue
-            if left_gene != right_gene:
-                self.record_fusion(
-                    left_gene, right_gene, read.query_name,
-                    left_chr, left_pos, sa_chr, right_pos,
-                    left_score=left_score, right_score=right_score
-                )
+            if self.record_fusion(
+                left_gene, right_gene, read.query_name,
+                left_chr, left_pos, sa_chr, right_pos,
+                left_score=left_score, right_score=right_score
+            ):
                 sa_used = True
         return sa_used
 
@@ -649,15 +655,24 @@ class FusionDetector:
     def record_fusion(self, context1: str | None, context2: str | None,
                       read_name: str, chrom1: str, pos1: int, chrom2: str, pos2: int,
                       left_score: float | None = None,
-                      right_score: float | None = None) -> None:
-        """Record a fusion observation: register supporting read, breakpoint, and per-read scores."""
+                      right_score: float | None = None) -> bool:
+        """Resolve both breakpoints before grouping reads and applying support thresholds."""
         if self._is_mitochondrial_candidate(chrom1, chrom2, context1, context2):
-            return
-        left_gene = self.normalize_gene_label(context1)
-        right_gene = self.normalize_gene_label(context2)
-        # Sort genes alphabetically to avoid duplicate entries in both directions
-        sorted_genes = sorted([left_gene, right_gene])
-        fusion_key = f"{sorted_genes[0]}--{sorted_genes[1]}"
+            return False
+        left_gene = self._resolve_readthrough_component(self.normalize_gene_label(context1), chrom1, pos1)
+        right_gene = self._resolve_readthrough_component(self.normalize_gene_label(context2), chrom2, pos2)
+        if left_gene == right_gene:
+            return False
+        # The key, coordinates and scores must all describe the same orientation.
+        if left_gene > right_gene:
+            left_gene, right_gene = right_gene, left_gene
+            chrom1, pos1, chrom2, pos2 = chrom2, pos2, chrom1, pos1
+            left_score, right_score = right_score, left_score
+        fusion_key = f"{left_gene}--{right_gene}"
+        # SA records precede soft-clip realignment. A second observation of the
+        # same read and gene pair must not add another vote to the cluster.
+        if read_name in self.fusion_candidates[fusion_key]:
+            return False
         self.fusion_assigned_pairs[fusion_key][read_name] = (left_gene, right_gene)
         self.fusion_candidates[fusion_key].add(read_name)
         # Store breakpoint without strand information: (chrom1, pos1, chrom2, pos2)
@@ -673,6 +688,7 @@ class FusionDetector:
         )
         meta["supporting_reads"].add(read_name)
         meta["support"] = len(meta["supporting_reads"])
+        return True
 
     def normalize_gene_label(self, gene: str | None) -> str:
         """Normalize any gene identifier to a canonical gene symbol string (or ``intergenic``)."""
@@ -835,7 +851,7 @@ class FusionDetector:
             return
         left_gene, left_score = self.assign_fusion_gene_cached(left_chr, left_pos)
         right_gene, right_score = self.assign_fusion_gene_cached(sa_chr, right_pos)
-        if left_gene is not None and right_gene is not None and left_gene != right_gene:
+        if left_gene is not None and right_gene is not None:
             self.record_fusion(left_gene, right_gene, read.query_name, left_chr, left_pos, sa_chr, right_pos,
                                left_score=left_score, right_score=right_score)
 
@@ -846,7 +862,6 @@ class FusionDetector:
                        min_softclip_len: int = 30,
                        jitter_window: int = 50) -> None:
         """Main fusion detection entry point. Processes all reads in BAM file."""
-        logger.info(f"Starting fusion detection on {self.bam_path}")
         with pysam.AlignmentFile(self.bam_path, "rb") as bam:
             for read in bam:
                 passes, clip_side, clip_len = self._passes_read_filters(
@@ -979,24 +994,49 @@ class FusionDetector:
                 return True
         return False
 
+    def _build_readthrough_gene_pair_cache(self) -> None:
+        """Index readthrough names and component pairs by chromosome."""
+        self._readthrough_gene_pairs: set[tuple[str, frozenset[str]]] = set()
+        self._readthrough_components: dict[tuple[str, str], list[GeneMetadata]] = defaultdict(list)
+        if self.interval_index is None:
+            return
+        for parent_id, components in self.interval_index.readthrough_gene_components.items():
+            parent = self.interval_index.gene_metadata[parent_id]
+            name = self.canonical_locus_name(parent.gene_name)
+            names = {self.canonical_locus_name(g.gene_name) for g in components}
+            if not name or len(names) != 2 or name in names:
+                continue
+            self._readthrough_components[parent.chrom, name].extend(components)
+            self._readthrough_gene_pairs.add((parent.chrom, frozenset(names)))
+            for component in names:
+                self._readthrough_gene_pairs.add((parent.chrom, frozenset((name, component))))
+
+    def _resolve_readthrough_component(self, gene: str, chrom: str, pos: int) -> str:
+        """Use only the breakpoint belonging to this gene, before sorting the pair."""
+        components = self._readthrough_components.get((chrom, gene))
+        if not components:
+            return gene
+        closest = min(components, key=lambda g: (max(g.start - pos, pos - g.end, 0), g.gene_id))
+        return self.canonical_locus_name(closest.gene_name)
+
     def _apply_classification_and_filters(self, meta, flags, c1, p1, c2, p2,
                                           g1_name, r1, g2_name, r2,
                                           require_gene_names,
                                           max_intra_chr_distance):
         # classify
-        if g1_name and g2_name:
-            # compare resolved gene symbols for intragenic check
-            g1 = meta["left_gene"]
-            g2 = meta["right_gene"]
+        g1 = meta.get("left_gene")
+        g2 = meta.get("right_gene")
+        if c1 == c2 and (c1, frozenset((g1, g2))) in self._readthrough_gene_pairs:
+            flags["class"] = "cis-SAGe"
+        elif g1_name and g2_name:
             if g1 == g2:
                 flags["class"] = "intragenic"
                 flags["is_valid"] = False
                 flags["reasons"].append(f"Intralocus (antisense/divergent) event at {g1}")
-            else:
-                if c1 == c2 and max_intra_chr_distance is not None:
-                    dist = abs(p2 - p1)
-                    if dist <= max_intra_chr_distance:
-                        flags["class"] = "cis-SAGe"
+            elif c1 == c2 and max_intra_chr_distance is not None:
+                dist = abs(p2 - p1)
+                if dist <= max_intra_chr_distance:
+                    flags["class"] = "cis-SAGe"
         else:
             if (r1 == "intergenic") or (r2 == "intergenic"):
                 flags["class"] = "intergenic"
@@ -1004,31 +1044,6 @@ class FusionDetector:
         if require_gene_names and not (g1_name and g2_name):
             flags["is_valid"] = False
             flags["reasons"].append("Missing gene name on one side")
-
-    def _attempt_reconstruction_and_realignment(self, meta, flags, c1, p1, c2, p2):
-        """Try to reconstruct fusion transcript and realign; update meta/flags accordingly."""
-        if not (self.reference_fasta and self.aligner):
-            meta.setdefault("notes", []).append("Realignment skipped: reference or aligner not available")
-            return
-        fusion_seq, left_exons, right_exons = self.reconstruct_fusion_transcript(c1, p1, c2, p2, exon_padding=100)
-        if not fusion_seq:
-            flags["is_valid"] = False
-            flags["reasons"].append("Failed to reconstruct fusion transcript")
-            meta["reconstruction_ok"] = False
-            return
-        # mark that reconstruction produced a transcript
-        meta["reconstruction_ok"] = True
-        hits = self.realign_fusion_transcript(fusion_seq)
-        if not hits:
-            flags["is_valid"] = False
-            flags["reasons"].append("Fusion transcript does not realign cleanly to genome")
-        else:
-            # Store realignment info for debugging
-            meta["realignment_hits"] = len(hits)
-            try:
-                meta["best_hit_mapq"] = max([h.mapq for h in hits]) if hits else 0
-            except Exception:
-                meta["best_hit_mapq"] = 0
 
     def canonical_locus_name(self, gene_name: str | None) -> str | None:
         """Collapse antisense/divergent transcript names to the canonical locus name."""
@@ -1137,9 +1152,9 @@ class FusionDetector:
                             require_gene_names: bool = True,
                             allow_cis_sage: bool = True,
                             max_intra_chr_distance: int | None = None,
-                            min_confidence_threshold: float = 0.30,
+                            min_confidence_threshold: float = DEFAULT_MIN_CONFIDENCE,
                             low_confidence_support_cutoff: int = 2) -> None:
-        """Run the validation pipeline: gating, classification, reconstruction, and scoring."""
+        """Run the validation pipeline: gating, classification, and scoring."""
         self.build_metadata(min_support=min_support)
         self._clear_read_level_data()
         # Delegate validation and filtering to FusionValidator
@@ -1177,13 +1192,11 @@ class FusionDetector:
                 g1_name, r1, g2_name, r2,
                 require_gene_names, max_intra_chr_distance
             )
-            # Gate 3: Skip reconstruction for mitochondrial and invalid candidates
+            # Gate 3: Mitochondrial candidates are excluded.
             is_mito = self._is_mitochondrial_candidate(
                 c1, c2, meta.get("left_gene"), meta.get("right_gene")
             )
-            if flags["is_valid"] and not is_mito:
-                self._attempt_reconstruction_and_realignment(meta, flags, c1, p1, c2, p2)
-            elif is_mito and flags["is_valid"]:
+            if is_mito and flags["is_valid"]:
                 flags["is_valid"] = False
                 flags["reasons"].append("Mitochondrial fusion candidate filtered out")
 
@@ -1202,7 +1215,7 @@ class FusionDetector:
     def report(self, output_path: str = "fusion_candidates.tsv",
                min_support: int = 2,
                include_classes: tuple = ("canonical", "cis-SAGe"),
-               min_confidence: float = 0.3,
+               min_confidence: float = DEFAULT_MIN_CONFIDENCE,
                only_valid: bool = False) -> None:
         """Validate candidates and write the fusion report TSV."""
         self.validate_candidates(min_support=min_support)
@@ -1212,7 +1225,7 @@ class FusionDetector:
         with open(output_path, "w") as f:
             f.write("LeftGene\tLeftBiotype\tLeftScore\tLeftChromosome\tLeftBreakpoint\t"
                     "RightGene\tRightBiotype\tRightScore\tRightChromosome\tRightBreakpoint\t"
-                    "SupportingReads\tFusionName\tClass\tValid\tConfidence\tReasons\n")
+                    "SupportingReads\tFusionName\tClass\tConfidence\n")
             for meta in sorted(self.fusion_metadata.values(), key=lambda x: -x.get("support", 0)):
                 # Gate 1: Confidence threshold
                 if meta.get("confidence", 0) < min_confidence:
@@ -1236,7 +1249,6 @@ class FusionDetector:
                     continue
                 # Format output
                 fusion_name = f"{left_gene}-{right_gene}"
-                reasons = ";".join(meta.get("reasons", []))
                 left_score = meta.get("left_score", 0.0)
                 right_score = meta.get("right_score", 0.0)
                 left_biotype = meta.get("left_biotype", "unknown")
@@ -1245,4 +1257,4 @@ class FusionDetector:
                 f.write(f"{left_gene}\t{left_biotype}\t{left_score:.2f}\t{left_chr}\t{left_pos}\t"
                         f"{right_gene}\t{right_biotype}\t{right_score:.2f}\t{right_chr}\t{right_pos}\t"
                         f"{meta.get('support', 0)}\t{fusion_name}\t{meta.get('class')}\t"
-                        f"{meta.get('is_valid')}\t{confidence:.3f}\t{reasons}\n")
+                        f"{confidence:.3f}\n")

@@ -486,21 +486,6 @@ def parse_args(cmd_args=None, namespace=None):
     return args, parser
 
 
-def get_bam_files_from_samples(input_data) -> list:
-    """Extract all BAM file paths from input_data.samples.
-
-    Returns a list of BAM file paths (long-read and Illumina).
-    """
-    bam_files: list[str] = []
-    for sample in input_data.samples:
-        for lib in sample.file_list:
-            for in_file in lib:
-                bam_files.append(in_file)
-        if getattr(sample, "illumina_bam", None):
-            bam_files.extend(sample.illumina_bam)
-    return [f for f in bam_files if os.path.isfile(f)]
-
-
 def run_fusion_detection_on_samples(fd, samples: list, checkpoints: CheckpointStore | None = None) -> dict:
     """Run fusion detection per sample using a shared FusionDetector.
 
@@ -554,13 +539,35 @@ def fusion_input_bams(sample) -> list:
     return [f for lib in sample.file_list for f in lib if os.path.isfile(f)]
 
 
-def fusion_pending(samples: list, checkpoints: CheckpointStore) -> bool:
-    """True if some sample still needs fusion detection (building the detector is expensive).
+def run_fusion_detection(args: argparse.Namespace, checkpoints: CheckpointStore) -> bool:
+    """Return whether every sample completed, including those restored from checkpoints."""
+    samples = args.input_data.samples
+    if not args.genedb:
+        logger.warning("Fusion detection requires --genedb")
+        return False
 
-    Samples without BAMs are never processed nor marked, so they must not count as pending.
-    """
-    return any(fusion_input_bams(sample) and not checkpoints.is_done(checkpoint_name("fusion", sample.prefix))
-               for sample in samples)
+    pending = [sample for sample in samples if not checkpoints.is_done(checkpoint_name("fusion", sample.prefix))]
+    if not pending:
+        logger.info("Fusion detection was done for every sample during the previous run, skipping")
+        return True
+    first_bam = next((bam for sample in pending for bam in fusion_input_bams(sample)), None)
+    if first_bam is None:
+        logger.warning("No BAM files available for fusion detection")
+        return False
+
+    logger.info(" === Starting fusion detection === ")
+    try:
+        from isoquant_lib.fusion.fusion_detector import FusionDetector
+        fd = FusionDetector(first_bam, args.genedb, reference_fasta=args.reference)
+    except Exception as e:
+        logger.warning("Fusion detection could not be initialised: %s", e)
+        logger.debug("Traceback:", exc_info=True)
+        return False
+    summary = run_fusion_detection_on_samples(fd, samples, checkpoints)
+    logger.info("Fusion detection summary: %d total, %d successful, %d failed",
+                summary["total"], summary["successful"], summary["failed"])
+    logger.info(" === Fusion detection finished === ")
+    return summary["successful"] == len(samples)
 
 
 def check_and_load_args(args, parser):
@@ -707,8 +714,7 @@ def save_params(args):
 
 # Translate the --analysis option (and the deprecated stage flags) into the
 # internal boolean flags consumed across the pipeline. Requires args.mode and
-# args.genedb to already be resolved. Warns but never aborts on infeasible
-# combinations.
+# args.genedb to already be resolved.
 def resolve_analyses(args):
     is_single_cell = args.mode.needs_barcode_calling()
 
@@ -726,6 +732,9 @@ def resolve_analyses(args):
         analyses = {AnalysisType.quantification, AnalysisType.transcript_discovery}
     else:
         analyses = {AnalysisType.transcript_discovery}
+    if not args.genedb and analyses == {AnalysisType.fusion}:
+        logger.critical("--analysis fusion requires --genedb")
+        sys.exit(IsoQuantExitCode.INCOMPATIBLE_OPTIONS)
     # velocity is per cell: on by default only when barcodes are cells or are mapped to cells
     if args.analysis is None and (args.mode.velocity_by_default() or (barcode2cellid and is_single_cell)):
         analyses.add(AnalysisType.velocity)
@@ -886,15 +895,22 @@ def check_input_params(args):
     if not isinstance(args.mode, IsoQuantMode):
         resolve_deprecated_mode(args)
         args.mode = IsoQuantMode[args.mode]
-    resolve_split_molecules(args)
-    _reject_splitting_aligned_input(args)
-
-    # translate --analysis (and the deprecated stage flags) into internal booleans
     resolve_analyses(args)
+    if args.analyses == {AnalysisType.fusion}:
+        if args.input_data.input_type == InputDataType.save:
+            logger.critical("--analysis fusion requires reads or alignments, not saved assignments")
+            sys.exit(IsoQuantExitCode.INCOMPATIBLE_OPTIONS)
+        if args.split_molecules == SPLIT_MOLECULES_TRUE:
+            logger.critical("--split_molecules true requires barcode calling, which fusion alone skips")
+            sys.exit(IsoQuantExitCode.INCOMPATIBLE_OPTIONS)
+        args.split_molecules = False
+    else:
+        resolve_split_molecules(args)
+        _reject_splitting_aligned_input(args)
+        validate_barcode_calling(args)
 
     _apply_stage_warnings(args)
     _dedup_read_group_specs(args)
-    validate_barcode_calling(args)
 
     check_input_files(args)
     return True
@@ -1053,8 +1069,8 @@ def set_data_dependent_options(args):
     args.resolve_ambiguous = 'monoexon_and_fsm' if args.fl_data else 'default'
     args.requires_polya_for_construction = False
 
-    # Handle --read_group none: disable all auto-added groupings
-    if args.read_group is not None and "none" in args.read_group:
+    # Fusion detection works on whole samples and does not use read groups.
+    if getattr(args, "analyses", None) == {AnalysisType.fusion} or (args.read_group and "none" in args.read_group):
         args.read_group = None
         return
 
@@ -1401,7 +1417,8 @@ def run_pipeline(args):
     logger.info("pysam version: %s" % pysam.__version__)
     logger.info("pyfaidx version: %s" % pyfaidx.__version__)
 
-    if args.mode.needs_barcode_calling():
+    fusion_only = args.analyses == {AnalysisType.fusion}
+    if args.mode.needs_barcode_calling() and not fusion_only:
         # call barcodes
         call_barcodes(args)
 
@@ -1424,41 +1441,19 @@ def run_pipeline(args):
         logger.info("Isoform assignment step is skipped because --run-aligner-only option was used")
         return
 
-    warn_about_missing_polya_tag(args)
-
-    # run isoform assignment
-    dataset_processor = DatasetProcessor(args)
-    dataset_processor.process_all_samples(args.input_data)
-
     run_checkpoints = CheckpointStore(run_checkpoint_dir(args.output), args.resume)
-    # aggregate counts for all samples
-    run_stage(run_checkpoints, "combine_counts", run=lambda: combine_counts(args.input_data, args.output),
-              enabled=len(args.input_data.samples) > 1 and bool(args.genedb) and args.run_quantification)
+    if not fusion_only:
+        warn_about_missing_polya_tag(args)
+        dataset_processor = DatasetProcessor(args)
+        dataset_processor.process_all_samples(args.input_data)
+        run_stage(run_checkpoints, "combine_counts", run=lambda: combine_counts(args.input_data, args.output),
+                  enabled=len(args.input_data.samples) > 1 and bool(args.genedb) and args.run_quantification)
 
-    # Run fusion detection after isoform detection when fusion is enabled
-    if getattr(args, "fusion", False):
-        logger.info(" === Isoform detection completed, starting fusion detection === ")
-        bam_files = get_bam_files_from_samples(args.input_data)
-        if not args.genedb:
-            logger.warning("Fusion detection requires --genedb; skipping")
-        elif not bam_files:
-            logger.warning("No BAM files available for fusion detection; skipping")
-        elif not fusion_pending(args.input_data.samples, run_checkpoints):
-            logger.info("Fusion detection was done for every sample during the previous run, skipping")
-        else:
-            try:
-                from isoquant_lib.fusion.fusion_detector import FusionDetector
-                fd = FusionDetector(bam_files[0], args.genedb, reference_fasta=args.reference)
-            except Exception as e:
-                logger.warning("Fusion detection could not be initialised and was skipped: %s" % str(e))
-                logger.debug("Traceback:", exc_info=True)
-            else:
-                # detection failures are handled per sample inside (best effort, the sample stays
-                # retryable); a failure to write a checkpoint is not, and aborts the run
-                summary = run_fusion_detection_on_samples(fd, args.input_data.samples, run_checkpoints)
-                logger.info("Fusion detection summary: %d total, %d successful, %d failed" %
-                            (summary["total"], summary["successful"], summary["failed"]))
-                logger.info(" === Fusion detection finished === ")
+    if args.fusion:
+        completed = run_fusion_detection(args, run_checkpoints)
+        if fusion_only and not completed:
+            logger.error("Fusion detection failed. Resume the run to retry unfinished samples.")
+            sys.exit(IsoQuantExitCode.STANDARD_ERROR)
 
     logger.info(" === IsoQuant pipeline finished === ")
 

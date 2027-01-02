@@ -374,21 +374,26 @@ provides comparison between discovered novel transcripts vs reference transcript
 
 ## Fusion prediction format
 
-Produced only when fusion detection is requested via `--analysis fusion`.
-This option will result in one `SAMPLE_ID.fusions.tsv` file per sample (all of the sample's BAM files are combined) with the following columns:
+When `--analysis` includes `fusion`, IsoQuant combines the long-read BAMs for each
+sample into one `SAMPLE_ID.fusions.tsv`. The two genes appear in alphabetical order.
+Each side's score and breakpoint refer to the gene on that side.
 
-* `LeftGene` / `RightGene` - gene symbols of the two fusion partners;
-* `LeftBiotype` / `RightBiotype` - biotype of each partner gene (e.g. `protein_coding`);
-* `LeftScore` / `RightScore` - mean per-read gene-assignment score for each side;
-* `LeftChromosome` / `RightChromosome` - chromosome of each breakpoint;
-* `LeftBreakpoint` / `RightBreakpoint` - consensus genomic breakpoint coordinate on each side;
-* `SupportingReads` - number of reads supporting the fusion;
-* `FusionName` - `LeftGene-RightGene`;
-* `Class` - fusion class: `canonical`, `cis-SAGe`, `intragenic`, or `intergenic`;
-* `Valid` - `True`/`False`, whether the fusion passed all validation filters;
-* `Confidence` - confidence score in the range `[0, 1]`;
-* `Reasons` - semicolon-separated list of filter/annotation reasons.
+* `LeftGene` / `RightGene` give the gene symbols.
+* `LeftBiotype` / `RightBiotype` give each gene's biotype, such as `protein_coding`.
+* `LeftScore` / `RightScore` give the mean per-read assignment scores.
+* `LeftChromosome` / `RightChromosome` identify the breakpoint chromosomes.
+* `LeftBreakpoint` / `RightBreakpoint` give the consensus genomic coordinates.
+* `SupportingReads` counts distinct read names in the consensus breakpoint cluster.
+* `FusionName` combines the partners as `LeftGene-RightGene`.
+* `Class` gives the fusion classification.
+* `Confidence` ranges from 0 to 1 and reflects clustered support and gene-specific adjustments.
 
-By default, the report keeps only `canonical` and `cis-SAGe` fusions with
-`Confidence` >= 0.3; invalid entries passing these filters are still reported
-for inspection, with the failure reason in the `Reasons` column.
+IsoQuant resolves annotated readthrough names to their component genes at each
+breakpoint before counting support. It classifies annotated component pairs on
+the same chromosome as `cis-SAGe`.
+
+The default report includes `canonical` and `cis-SAGe` calls with `Confidence` ≥ 0.2.
+Two supporting reads reach this threshold before gene-specific adjustments.
+Transcript reconstruction and realignment no longer contribute to confidence.
+A reported call can still fail a validation check. The TSV no longer includes
+the `Valid` and `Reasons` columns.
